@@ -1,5 +1,5 @@
 'use strict';
-const APP_VERSION = '1.2';
+const APP_VERSION = '1.3';
 window.addEventListener('error', e => {
   const t = document.getElementById('toast');
   if (t) { t.textContent = 'Ошибка: ' + (e.message || e); t.hidden = false; }
@@ -23,10 +23,11 @@ const WORKS = [ // порядок на экране
 const TEXT_ORDER = ['inet', 'ott', 'tv', 'atv', 'sim', 'camdel', 'cam', 'dop'];
 
 const MATS = [
-  { id: 'opt',    name: 'Оптический кабель', short: 'Оптика',         unit: 'м',  step: 5 },
-  { id: 'adv',    name: 'Адваки',            short: 'Адваки',         unit: 'шт', step: 1 },
-  { id: 'utpOut', name: 'Уличная витая пара', short: 'Уличная UTP',   unit: 'м',  step: 5 },
-  { id: 'utpIn',  name: 'Домашняя витая пара', short: 'Домашняя UTP', unit: 'м',  step: 5 },
+  // slide: ползунок (0 = не тратил, дальше от min до max); even: только чётные
+  { id: 'opt',    name: 'Оптический кабель', short: 'Оптика',         unit: 'м',  slide: { min: 20, max: 300, step: 5 } },
+  { id: 'adv',    name: 'Адваки',            short: 'Адваки',         unit: 'шт', even: true },
+  { id: 'utpOut', name: 'Уличная витая пара', short: 'Уличная UTP',   unit: 'м',  slide: { min: 5, max: 120, step: 1 } },
+  { id: 'utpIn',  name: 'Домашняя витая пара', short: 'Домашняя UTP', unit: 'м',  slide: { min: 5, max: 50, step: 1 } },
 ];
 
 const DEFAULT_SETTINGS = {
@@ -43,6 +44,7 @@ let S = load();
 let tab = 'job';
 let period = 'month';
 let editId = null;
+let histDay = null; // ключ дня в «Истории»
 let form = emptyForm();
 
 function emptyForm() {
@@ -191,16 +193,33 @@ function confirmSheet(title, text, okText, onOk) {
 }
 
 /* ---------- экран «Заявка» ---------- */
+const slideN = m => Math.round((m.slide.max - m.slide.min) / m.slide.step) + 1;
+const slideVal = (m, i) => i <= 0 ? 0 : m.slide.min + (i - 1) * m.slide.step;
+const slidePos = (m, v) => v <= 0 ? 0 : Math.max(1, Math.min(slideN(m), Math.round((v - m.slide.min) / m.slide.step) + 1));
+
 function buildJobForm() {
   $('works').innerHTML = WORKS.map(w =>
     `<button type="button" class="chip" data-w="${w.id}"><span class="box"></span>${esc(w.name)}</button>`).join('');
-  $('matInputs').innerHTML = MATS.map(m => `
+  $('matInputs').innerHTML = MATS.map(m => m.slide ? `
     <div class="mat">
       <div class="mat-row">
-        <div class="mat-name">${esc(m.name)}<small>${m.unit === 'м' ? 'метров' : 'штук'}</small></div>
-        <div class="stepper" data-target="m_${m.id}" data-step="${m.step}">
+        <div class="mat-name">${esc(m.name)}</div>
+        <label class="val"><input id="m_${m.id}" inputmode="numeric" placeholder="0"><span>${m.unit}</span></label>
+      </div>
+      <div class="slide-row">
+        <button type="button" class="fine" data-fine="${m.id}" data-d="-1">−</button>
+        <input type="range" id="r_${m.id}" min="0" max="${slideN(m)}" step="1" value="0">
+        <button type="button" class="fine" data-fine="${m.id}" data-d="1">+</button>
+      </div>
+      <div class="slide-lbl"><span>${m.slide.min} ${m.unit}</span><span>${m.slide.max} ${m.unit}</span></div>
+      <div class="mat-left" id="left_${m.id}"></div>
+    </div>` : `
+    <div class="mat">
+      <div class="mat-row">
+        <div class="mat-name">${esc(m.name)}<small>только чётное количество</small></div>
+        <div class="stepper" data-target="m_${m.id}" data-step="2">
           <button type="button" data-d="-1">−</button>
-          <input id="m_${m.id}" inputmode="decimal" placeholder="0">
+          <input id="m_${m.id}" inputmode="numeric" placeholder="0">
           <button type="button" data-d="1">+</button>
         </div>
       </div>
@@ -226,13 +245,27 @@ function buildJobForm() {
   $('acc').oninput = () => { form.acc = $('acc').value.replace(/[^\d\s-]/g, ''); if ($('acc').value !== form.acc) $('acc').value = form.acc; syncJob(true); };
   $('camQty').oninput = () => { form.camQty = $('camQty').value; syncJob(true); };
   $('dopText').oninput = () => { form.dopText = $('dopText').value; syncJob(true); };
-  for (const m of MATS) $('m_' + m.id).oninput = e => { form.mat[m.id] = e.target.value; syncJob(true); };
-
-  $('btnCopy').onclick = async () => {
-    const t = jobText(form);
-    if (!form.acc.trim()) return toast('Введите лицевой счёт');
-    toast((await copy(t)) ? 'Скопировано' : 'Не удалось скопировать');
-  };
+  for (const m of MATS) {
+    const inp = $('m_' + m.id);
+    inp.oninput = () => { form.mat[m.id] = inp.value; if (m.slide) $('r_' + m.id).value = slidePos(m, num(inp.value)); syncJob(true); };
+    if (m.even) inp.onchange = () => {
+      const v = num(inp.value);
+      if (v % 2) { const e = Math.ceil(v / 2) * 2; inp.value = fmt(e); form.mat[m.id] = inp.value; syncJob(true); toast('Адваки только чётные — поставил ' + fmt(e)); }
+    };
+    if (m.slide) {
+      const r = $('r_' + m.id);
+      r.oninput = () => { const v = slideVal(m, +r.value); inp.value = v ? fmt(v) : ''; form.mat[m.id] = inp.value; syncJob(true); };
+    }
+  }
+  $('matInputs').addEventListener('click', e => {
+    const b = e.target.closest('[data-fine]'); if (!b) return;
+    const m = MATS.find(x => x.id === b.dataset.fine), d = +b.dataset.d;
+    let v = num(form.mat[m.id]) + d;
+    if (d > 0 && v < m.slide.min) v = m.slide.min;   // с нуля сразу на минимум
+    if (d < 0 && v < m.slide.min) v = 0;             // ниже минимума — «не тратил»
+    $('m_' + m.id).value = v ? fmt(v) : '';
+    $('m_' + m.id).dispatchEvent(new Event('input'));
+  });
   $('btnSave').onclick = saveJob;
   $('btnClear').onclick = () => { form = emptyForm(); editId = null; syncJob(); $('acc').focus(); };
   $('btnCancelEdit').onclick = () => { form = emptyForm(); editId = null; syncJob(); };
@@ -243,7 +276,10 @@ function syncJob(typing) {
     $('acc').value = form.acc;
     $('camQty').value = form.camQty || 1;
     $('dopText').value = form.dopText || '';
-    for (const m of MATS) $('m_' + m.id).value = form.mat[m.id] || '';
+    for (const m of MATS) {
+      $('m_' + m.id).value = form.mat[m.id] || '';
+      if (m.slide) $('r_' + m.id).value = slidePos(m, num(form.mat[m.id]));
+    }
   }
   document.querySelectorAll('#works .chip').forEach(c => c.classList.toggle('on', !!form.works[c.dataset.w]));
   $('camBox').hidden = !form.works.cam;
@@ -252,6 +288,7 @@ function syncJob(typing) {
   // остаток после этой заявки
   const st = stock(editId);
   for (const m of MATS) {
+    if (m.slide) { const r = $('r_' + m.id); r.style.setProperty('--p', (r.value / r.max * 100) + '%'); }
     const after = st.left[m.id] - num(form.mat[m.id]);
     const el = $('left_' + m.id);
     el.className = 'mat-left' + (after < 0 ? ' bad' : '');
@@ -268,7 +305,7 @@ function syncJob(typing) {
 
   $('editBanner').hidden = !editId;
   if (editId) $('editAcc').textContent = (S.jobs.find(j => j.id === editId) || {}).acc || '';
-  $('btnSave').textContent = editId ? 'Сохранить изменения' : 'Сохранить и копировать';
+  $('btnSave').textContent = editId ? 'Сохранить изменения' : 'Сохранить в отчёт';
   $('title').textContent = tab === 'job' ? (editId ? 'Изменить заявку' : 'Новая заявка') : $('title').textContent;
   saveDraft();
 }
@@ -280,7 +317,10 @@ async function saveJob() {
     toast('Отметьте работы или укажите материал'); return;
   }
   const mat = {};
-  for (const m of MATS) mat[m.id] = num(form.mat[m.id]);
+  for (const m of MATS) {
+    mat[m.id] = num(form.mat[m.id]);
+    if (m.even && mat[m.id] % 2) mat[m.id] = Math.ceil(mat[m.id] / 2) * 2;
+  }
   const data = {
     acc, works: Object.assign({}, form.works),
     camQty: form.works.cam ? Math.max(1, num(form.camQty)) : 0,
@@ -295,12 +335,11 @@ async function saveJob() {
     S.jobs.push(job);
   }
   save();
-  const text = jobText(job);
-  const ok = await copy(text);
   const wasEdit = !!editId;
   form = emptyForm(); editId = null; syncJob();
-  toast((wasEdit ? 'Изменения сохранены' : 'Сохранено, материал списан') + (ok ? ' · текст скопирован' : ''));
-  if (wasEdit) showTab('hist');
+  toast(wasEdit ? 'Изменения сохранены' : 'Сохранено в отчёт');
+  if (wasEdit) { histDay = dayKey(job.ts); showTab('hist'); }
+  else window.scrollTo(0, 0);
 }
 
 /* ---------- экран «Склад» ---------- */
@@ -389,39 +428,73 @@ function auditSheet() {
 }
 
 /* ---------- экран «История» ---------- */
+function jobItem(j, showDate) {
+  return `<div class="item">
+    <div class="head"><span class="acc">${esc(j.acc)}</span><span class="time">${showDate ? dateShort(j.ts) + ' ' : ''}${timeStr(j.ts)}</span></div>
+    <div class="txt">${esc(jobText(j))}</div>
+    <div class="btns">
+      <button class="link" data-copy="${j.id}">Копировать</button>
+      <button class="link" data-edit="${j.id}">Изменить</button>
+      <button class="link red" data-del="${j.id}">Удалить</button>
+    </div></div>`;
+}
+function jobDays() { // дни с заявками, по возрастанию
+  return [...new Set(S.jobs.map(j => dayKey(j.ts)))].sort();
+}
+function dateLong(key) {
+  const [Y, M, D] = key.split('-').map(Number);
+  const wd = ['вс','пн','вт','ср','чт','пт','сб'][new Date(Y, M - 1, D).getDay()];
+  return `${D} ${MONTHS[M - 1]}${Y !== new Date().getFullYear() ? ' ' + Y : ''}, ${wd}`;
+}
 function renderHist() {
   const q = $('search').value.replace(/\D/g, '');
-  const list = S.jobs.filter(j => !q || j.acc.replace(/\D/g, '').includes(q)).sort((a, b) => b.ts - a.ts);
-  if (!list.length) {
-    $('histList').innerHTML = `<div class="empty-note">${q ? 'Ничего не найдено' : 'Сохранённых заявок пока нет'}</div>`;
+  if (q) { // поиск по всем дням
+    const list = S.jobs.filter(j => j.acc.replace(/\D/g, '').includes(q)).sort((a, b) => b.ts - a.ts);
+    $('histList').innerHTML = list.length ? list.map(j => jobItem(j, true)).join('') : '<div class="empty-note">Ничего не найдено</div>';
     return;
   }
-  const groups = new Map();
-  for (const j of list) { const k = dayKey(j.ts); if (!groups.has(k)) groups.set(k, []); groups.get(k).push(j); }
-  let html = '';
-  for (const [k, js] of groups) {
-    const s = sumMat(js);
-    const sum = MATS.filter(m => s[m.id]).map(m => `${m.short.toLowerCase()} ${fmt(s[m.id])}${m.unit}`).join(', ');
-    html += `<div class="day-head"><span>${dayTitle(k)} · ${js.length}</span><small>${esc(sum)}</small></div>`;
-    html += js.map(j => `<div class="item">
-      <div class="head"><span class="acc">${esc(j.acc)}</span><span class="time">${timeStr(j.ts)}</span></div>
-      <div class="txt">${esc(jobText(j))}</div>
-      <div class="btns">
-        <button class="link" data-copy="${j.id}">Копировать</button>
-        <button class="link" data-edit="${j.id}">Изменить</button>
-        <button class="link red" data-del="${j.id}">Удалить</button>
-      </div></div>`).join('');
+  const today = dayKey(Date.now());
+  if (!histDay) histDay = today;
+  const days = jobDays();
+  const prev = days.filter(d => d < histDay).pop();
+  let next = days.find(d => d > histDay);
+  if (!next && histDay < today) next = today;
+  const js = S.jobs.filter(j => dayKey(j.ts) === histDay).sort((a, b) => a.ts - b.ts);
+  const s = sumMat(js);
+  const sum = MATS.filter(m => s[m.id]).map(m => `${m.short} ${fmt(s[m.id])} ${m.unit}`).join(' · ');
+  const isToday = histDay === today, isY = histDay === dayKey(Date.now() - 864e5);
+  let html = `<div class="daynav">
+      <button class="dn-arrow" data-day="${prev || ''}" ${prev ? '' : 'disabled'}>‹</button>
+      <button class="dn-title" id="dayPick"><b>${isToday ? 'Сегодня' : isY ? 'Вчера' : esc(dateLong(histDay))}</b>
+        <small>${isToday || isY ? esc(dateLong(histDay)) + ' · ' : ''}заявок: ${js.length} ▾</small></button>
+      <button class="dn-arrow" data-day="${next || ''}" ${next ? '' : 'disabled'}>›</button>
+    </div>`;
+  if (js.length) {
+    html += `<button class="btn primary full" id="btnDayReport" style="margin:0 0 10px">Скопировать отчёт за ${isToday ? 'сегодня' : isY ? 'вчера' : 'день'} (${js.length})</button>`;
+    if (sum) html += `<div class="day-sum">Расход за день: ${esc(sum)}</div>`;
+    html += js.map(j => jobItem(j)).join('');
+  } else {
+    html += `<div class="empty-note">${S.jobs.length ? 'В этот день заявок нет' : 'Сохранённых заявок пока нет'}</div>`;
   }
-  html += `<button class="btn full" id="btnDayReport">Скопировать отчёт за сегодня</button>`;
   $('histList').innerHTML = html;
 }
 
-function dayReport() {
-  const k = dayKey(Date.now());
-  const js = S.jobs.filter(j => dayKey(j.ts) === k).sort((a, b) => a.ts - b.ts);
-  if (!js.length) return toast('Сегодня заявок нет');
-  const lines = js.map(jobText);
-  copy(lines.join('\n')).then(ok => toast(ok ? 'Отчёт скопирован' : 'Не удалось скопировать'));
+function dayPickSheet() {
+  const days = jobDays().reverse();
+  if (!days.length) return toast('Заявок пока нет');
+  openSheet(`<h2>Выберите день</h2>
+    ${days.map(d => {
+      const n = S.jobs.filter(j => dayKey(j.ts) === d).length;
+      return `<button class="dayrow${d === histDay ? ' on' : ''}" data-pick="${d}"><span>${esc(dayTitle(d) === 'Сегодня' || dayTitle(d) === 'Вчера' ? dayTitle(d) + ' · ' + dateLong(d) : dateLong(d))}</span><b>${n}</b></button>`;
+    }).join('')}`, b => {
+    b.onclick = e => { const r = e.target.closest('[data-pick]'); if (!r) return; histDay = r.dataset.pick; closeSheet(); renderHist(); };
+  });
+}
+
+function dayReport(key) {
+  const js = S.jobs.filter(j => dayKey(j.ts) === key).sort((a, b) => a.ts - b.ts);
+  if (!js.length) return toast('В этот день заявок нет');
+  copy(js.map(jobText).join('\n')).then(ok => toast(ok ? `Отчёт скопирован (${js.length})` : 'Не удалось скопировать'));
 }
 
 /* ---------- настройки ---------- */
@@ -516,8 +589,11 @@ function init() {
     });
   };
   $('histList').onclick = async e => {
-    const d = e.target.dataset;
-    if (e.target.id === 'btnDayReport') return dayReport();
+    const d = (e.target.closest('button') || e.target).dataset;
+    const t = e.target.closest('button'); if (!t) return;
+    if (t.id === 'btnDayReport') return dayReport(histDay);
+    if (t.id === 'dayPick') return dayPickSheet();
+    if (t.classList.contains('dn-arrow')) { if (t.dataset.day) { histDay = t.dataset.day; renderHist(); } return; }
     if (d.copy) { const j = S.jobs.find(x => x.id === d.copy); toast((await copy(jobText(j))) ? 'Скопировано' : 'Не удалось скопировать'); }
     if (d.edit) {
       const j = S.jobs.find(x => x.id === d.edit);
