@@ -7,6 +7,8 @@ import android.content.Context;
 import android.content.Intent;
 import android.graphics.Color;
 import android.os.Bundle;
+import android.view.MotionEvent;
+import android.webkit.WebChromeClient;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
@@ -27,8 +29,18 @@ public class MainActivity extends Activity {
         s.setDatabaseEnabled(true);
         s.setTextZoom(100);
         web.setWebViewClient(new WebViewClient());
+        web.setWebChromeClient(new WebChromeClient());
+        // без этого на части телефонов поле в WebView не получает фокус и клавиатура не печатает
+        web.setFocusable(true);
+        web.setFocusableInTouchMode(true);
+        web.setOnTouchListener((v, e) -> {
+            int a = e.getAction();
+            if ((a == MotionEvent.ACTION_DOWN || a == MotionEvent.ACTION_UP) && !v.hasFocus()) v.requestFocus();
+            return false;
+        });
         web.addJavascriptInterface(new Bridge(), "AndroidBridge");
         setContentView(web);
+        web.requestFocus();
         if (state != null) web.restoreState(state);
         else web.loadUrl("file:///android_asset/www/index.html#job");
     }

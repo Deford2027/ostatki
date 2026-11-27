@@ -1,4 +1,9 @@
 'use strict';
+const APP_VERSION = '1.1';
+window.addEventListener('error', e => {
+  const t = document.getElementById('toast');
+  if (t) { t.textContent = 'Ошибка: ' + (e.message || e); t.hidden = false; }
+});
 /* Остатки материала — учёт расхода по заявкам. Данные только на телефоне (localStorage). */
 
 const KEY = 'ostatki.v1';
@@ -72,7 +77,7 @@ function loadDraft() {
 /* ---------- утилиты ---------- */
 const $ = id => document.getElementById(id);
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
-const num = v => { const n = parseFloat(String(v ?? '').replace(',', '.').replace(/\s/g, '')); return isFinite(n) ? n : 0; };
+const num = v => { const n = parseFloat(String(v == null ? '' : v).replace(',', '.').replace(/\s/g, '')); return isFinite(n) ? n : 0; };
 const fmt = n => { n = Math.round(n * 100) / 100; return String(n).replace('.', ','); };
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const plural = (n, a, b, c) => {
@@ -441,7 +446,7 @@ function settingsSheet() {
     <div class="actions"><button class="btn" id="sExport">Поделиться копией</button>
     <button class="btn" id="sImport">Восстановить</button></div>
     <button class="link center red" id="sWipe">Удалить все данные</button>
-    <p class="hint" style="text-align:center;margin-top:14px">Заявок: ${S.jobs.length} · Получений: ${S.receipts.length}</p>`, b => {
+    <p class="hint" style="text-align:center;margin-top:14px">Версия ${APP_VERSION} · Заявок: ${S.jobs.length} · Получений: ${S.receipts.length}</p>`, b => {
     $('sSave').onclick = () => {
       b.querySelectorAll('[data-tpl]').forEach(i => (S.settings.tpl[i.dataset.tpl] = i.value.trim() || DEFAULT_SETTINGS.tpl[i.dataset.tpl]));
       b.querySelectorAll('[data-low]').forEach(i => (S.settings.low[i.dataset.low] = num(i.value)));
@@ -522,7 +527,7 @@ function init() {
       const j = S.jobs.find(x => x.id === d.edit);
       editId = j.id;
       form = { acc: j.acc, works: Object.assign({}, j.works), camQty: j.camQty || 1, dopText: j.dopText || '',
-        mat: Object.fromEntries(MATS.map(m => [m.id, j.mat[m.id] ? fmt(j.mat[m.id]) : ''])) };
+        mat: MATS.reduce((a, m) => { a[m.id] = j.mat[m.id] ? fmt(j.mat[m.id]) : ''; return a; }, {}) };
       showTab('job');
     }
     if (d.del) {
@@ -535,6 +540,16 @@ function init() {
     }
   };
   document.addEventListener('keydown', e => { if (e.key === 'Escape') closeSheet(); });
+  // клавиатура открыта: прячем нижнее меню и держим поле на виду
+  const isField = el => el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA');
+  document.addEventListener('focusin', e => {
+    if (!isField(e.target)) return;
+    document.body.classList.add('kb');
+    setTimeout(() => { if (document.activeElement === e.target) e.target.scrollIntoView({ block: 'center', behavior: 'smooth' }); }, 350);
+  });
+  document.addEventListener('focusout', () => setTimeout(() => {
+    if (!isField(document.activeElement)) document.body.classList.remove('kb');
+  }, 50));
   // системная «назад» в Android-обёртке
   window.onAndroidBack = () => {
     if (!$('sheet').hidden) { closeSheet(); return true; }
