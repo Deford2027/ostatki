@@ -1,6 +1,7 @@
 plugins { id 'com.android.application' }
 
 def ks = file('release.p12')
+def vc = (project.findProperty('versionCode') ?: '1').toString().toInteger()
 
 android {
     namespace 'ru.ostatki.app'
@@ -9,8 +10,8 @@ android {
         applicationId 'ru.ostatki.app'
         minSdk 24
         targetSdk 34
-        versionCode (project.findProperty('versionCode') ?: '1') as int
-        versionName "1." + ((project.findProperty('versionCode') ?: '1') as String)
+        versionCode vc
+        versionName "1.${vc}"
     }
     signingConfigs {
         release {
