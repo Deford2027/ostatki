@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content">
+<meta name="theme-color" content="#0f172a">
+<title>Остатки материала</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<header class="top">
+  <h1 id="title">Новая заявка</h1>
+  <button class="icon-btn" id="btnSettings" aria-label="Настройки">⚙</button>
+</header>
+
+<main>
+  <!-- ЗАЯВКА -->
+  <section id="tab-job" class="tab">
+    <div class="edit-banner" id="editBanner" hidden>
+      Редактирование заявки <b id="editAcc"></b>
+      <button class="link" id="btnCancelEdit">Отменить</button>
+    </div>
+
+    <label class="field">
+      <span>Лицевой счёт</span>
+      <input id="acc" inputmode="numeric" autocomplete="off" placeholder="654012290784">
+      <small class="warn" id="accWarn" hidden></small>
+    </label>
+
+    <div class="group-title">Работы</div>
+    <div class="chips" id="works"></div>
+
+    <div class="sub" id="camBox" hidden>
+      <span>Камер подвешено</span>
+      <div class="stepper" data-target="camQty">
+        <button type="button" data-d="-1">−</button>
+        <input id="camQty" inputmode="numeric" value="1">
+        <button type="button" data-d="1">+</button>
+      </div>
+    </div>
+    <label class="field sub-field" id="dopBox" hidden>
+      <span>Что за доп работы (по желанию)</span>
+      <input id="dopText" autocomplete="off" placeholder="например, перенос роутера">
+    </label>
+
+    <div class="group-title">Потрачено материала</div>
+    <div id="matInputs"></div>
+
+    <div class="group-title">Текст для копирования</div>
+    <div class="preview" id="preview"></div>
+
+    <div class="actions">
+      <button class="btn ghost" id="btnCopy">Копировать</button>
+      <button class="btn primary" id="btnSave">Сохранить и копировать</button>
+    </div>
+    <button class="link center" id="btnClear">Очистить форму</button>
+  </section>
+
+  <!-- СКЛАД -->
+  <section id="tab-stock" class="tab" hidden>
+    <div class="cards" id="stockCards"></div>
+    <div class="actions">
+      <button class="btn ghost" id="btnAudit">Сверить остаток</button>
+      <button class="btn primary" id="btnTake">+ Взял материал</button>
+    </div>
+    <div class="seg" id="periodSeg">
+      <button data-p="day">Сегодня</button>
+      <button data-p="month" class="on">Месяц</button>
+      <button data-p="all">Всё время</button>
+    </div>
+    <div class="period" id="periodBox"></div>
+    <div class="group-title">Получение материала</div>
+    <div id="receiptList"></div>
+  </section>
+
+  <!-- ИСТОРИЯ -->
+  <section id="tab-hist" class="tab" hidden>
+    <input class="search" id="search" inputmode="numeric" placeholder="Поиск по лицевому счёту">
+    <div id="histList"></div>
+  </section>
+</main>
+
+<nav class="bottom">
+  <button data-tab="job" class="on"><i>✎</i>Заявка</button>
+  <button data-tab="stock"><i>▦</i>Склад</button>
+  <button data-tab="hist"><i>☰</i>История</button>
+</nav>
+
+<!-- шторка -->
+<div class="sheet-bg" id="sheetBg" hidden></div>
+<div class="sheet" id="sheet" hidden>
+  <div class="sheet-handle"></div>
+  <div id="sheetBody"></div>
+</div>
+
+<div class="toast" id="toast" hidden></div>
+
+<script src="app.js"></script>
+</body>
+</html>

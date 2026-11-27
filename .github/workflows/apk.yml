@@ -1,0 +1,33 @@
+name: APK
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '17' }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: '8.9' }
+      - name: Копируем веб-часть в APK
+        run: |
+          mkdir -p android/app/src/main/assets/www
+          cp -r index.html app.css app.js manifest.webmanifest icons android/app/src/main/assets/www/
+      - name: Ключ подписи
+        env: { KS_B64: '${{ secrets.KS_B64 }}' }
+        run: '[ -n "$KS_B64" ] && echo "$KS_B64" | base64 -d > android/app/release.p12 || echo "no keystore"'
+      - name: Сборка
+        env: { KS_PASS: '${{ secrets.KS_PASS }}' }
+        working-directory: android
+        run: gradle assembleRelease -PversionCode=${{ github.run_number }} --no-daemon
+      - name: Публикуем в релиз
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          cp android/app/build/outputs/apk/release/app-release.apk ostatki.apk
+          gh release view latest >/dev/null 2>&1 || gh release create latest --title "Остатки — последняя версия" --notes "Скачайте ostatki.apk и установите на телефон."
+          gh release upload latest ostatki.apk --clobber

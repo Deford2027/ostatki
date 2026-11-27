@@ -1,0 +1,36 @@
+plugins { id 'com.android.application' }
+
+def ks = file('release.p12')
+
+android {
+    namespace 'ru.ostatki.app'
+    compileSdk 34
+    defaultConfig {
+        applicationId 'ru.ostatki.app'
+        minSdk 24
+        targetSdk 34
+        versionCode (project.findProperty('versionCode') ?: '1') as int
+        versionName "1." + ((project.findProperty('versionCode') ?: '1') as String)
+    }
+    signingConfigs {
+        release {
+            if (ks.exists()) {
+                storeFile ks
+                storeType 'pkcs12'
+                storePassword System.getenv('KS_PASS') ?: ''
+                keyAlias 'ostatki'
+                keyPassword System.getenv('KS_PASS') ?: ''
+            }
+        }
+    }
+    buildTypes {
+        release {
+            minifyEnabled false
+            signingConfig ks.exists() ? signingConfigs.release : signingConfigs.debug
+        }
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
