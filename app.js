@@ -1,5 +1,5 @@
 'use strict';
-const APP_VERSION = '1.1';
+const APP_VERSION = '1.2';
 window.addEventListener('error', e => {
   const t = document.getElementById('toast');
   if (t) { t.textContent = 'Ошибка: ' + (e.message || e); t.hidden = false; }
@@ -420,11 +420,7 @@ function dayReport() {
   const k = dayKey(Date.now());
   const js = S.jobs.filter(j => dayKey(j.ts) === k).sort((a, b) => a.ts - b.ts);
   if (!js.length) return toast('Сегодня заявок нет');
-  const s = sumMat(js), st = stock();
   const lines = js.map(jobText);
-  lines.push('');
-  lines.push('Итого: ' + MATS.filter(m => s[m.id]).map(m => fill(S.settings.tpl[m.id], s[m.id])).join(', '));
-  lines.push('Остаток: ' + MATS.map(m => `${m.short.toLowerCase()} ${fmt(st.left[m.id])}${m.unit}`).join(', '));
   copy(lines.join('\n')).then(ok => toast(ok ? 'Отчёт скопирован' : 'Не удалось скопировать'));
 }
 
