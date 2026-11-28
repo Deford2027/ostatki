@@ -1,5 +1,5 @@
 'use strict';
-const APP_VERSION = '1.4';
+const APP_VERSION = '1.5';
 window.addEventListener('error', e => {
   const t = document.getElementById('toast');
   if (t) { t.textContent = 'Ошибка: ' + (e.message || e); t.hidden = false; }
@@ -53,7 +53,7 @@ let earnMonth = null; // 'ГГГГ-ММ' в «Заработке»
 let form = emptyForm();
 
 function emptyForm() {
-  return { acc: '', works: {}, qty: {}, dopText: '', mat: { opt: '', adv: '', utpOut: '', utpIn: '' } };
+  return { date: '', acc: '', works: {}, qty: {}, dopText: '', mat: { opt: '', adv: '', utpOut: '', utpIn: '' } };
 }
 const clone = o => JSON.parse(JSON.stringify(o));
 function load() {
@@ -94,6 +94,7 @@ function loadDraft() {
       if (form.camQty && form.works.cam && !form.qty.cam) form.qty.cam = num(form.camQty);
       delete form.camQty;
       editId = d.editId || null;
+      if (!editId) form.date = '';
     }
     if (editId && !S.jobs.some(j => j.id === editId)) editId = null;
   } catch (e) {}
@@ -136,6 +137,8 @@ function dateLong(key) {
   return `${D} ${MONTHS[M - 1]}${Y !== new Date().getFullYear() ? ' ' + Y : ''}, ${WD[new Date(Y, M - 1, D).getDay()]}`;
 }
 const dateShort = ts => { const d = new Date(ts); return pad(d.getDate()) + '.' + pad(d.getMonth() + 1); };
+function shiftDay(key, d) { const [Y, M, D] = key.split('-').map(Number); return dayKey(new Date(Y, M - 1, D + d, 12).getTime()); }
+const jobDate = () => form.date || todayKey();
 const keyShort = key => key.slice(8, 10) + '.' + key.slice(5, 7);
 
 /* ---------- расчёты ---------- */
@@ -386,9 +389,13 @@ function buildJobForm() {
     $('m_' + m.id).value = v ? fmt(v) : '';
     $('m_' + m.id).dispatchEvent(new Event('input'));
   });
+  $('jobDate').onclick = () => calendarSheet(jobDate(), 'Дата заявки', k => {
+    form.date = k === todayKey() ? '' : k; syncJob(); syncHeader();
+  });
+  $('jobDateToday').onclick = () => { form.date = ''; syncJob(); syncHeader(); };
   $('btnSave').onclick = saveJob;
-  $('btnClear').onclick = () => { form = emptyForm(); editId = null; syncJob(); $('acc').focus(); };
-  $('btnCancelEdit').onclick = () => { form = emptyForm(); editId = null; syncJob(); };
+  $('btnClear').onclick = () => { form = emptyForm(); editId = null; syncJob(); syncHeader(); $('acc').focus(); };
+  $('btnCancelEdit').onclick = () => { form = emptyForm(); editId = null; syncJob(); syncHeader(); };
 }
 
 function syncJob(typing) {
@@ -428,12 +435,24 @@ function syncJob(typing) {
   const price = ed && ed.price != null && ed.price !== '' ? num(ed.price) : autoPrice(form);
   $('jobPrice').textContent = Object.keys(form.works).length ? 'Стоимость: ' + money(price) : '';
 
+  const dk = jobDate(), isT = dk === todayKey();
+  $('jobDate').classList.toggle('past', !isT);
+  $('jobDateTxt').textContent = (isT ? 'Сегодня, ' : dk === shiftDay(todayKey(), -1) ? 'Вчера, ' : '') + dateLong(dk);
+  $('jobDateWarn').hidden = isT;
   $('editBanner').hidden = !editId;
   if (editId) $('editAcc').textContent = (ed || {}).acc || '';
   $('btnSave').textContent = editId ? 'Сохранить изменения' : 'Сохранить в отчёт';
   saveDraft();
 }
 
+// время заявки для выбранного дня: сегодня — сейчас; прошлый день — в конец списка этого дня
+function tsForDay(key, excludeId) {
+  if (key === todayKey()) return Date.now();
+  const same = S.jobs.filter(j => j.id !== excludeId && dayKey(j.ts) === key);
+  if (same.length) return Math.max(...same.map(j => j.ts)) + 60000;
+  const [Y, M, D] = key.split('-').map(Number);
+  return new Date(Y, M - 1, D, 12, 0).getTime();
+}
 function saveJob() {
   const acc = form.acc.trim();
   if (!acc) { toast('Введите лицевой счёт'); $('acc').focus(); return; }
@@ -452,20 +471,23 @@ function saveJob() {
     dopText: form.works.dop ? (form.dopText || '').trim() : '', mat,
   };
   let job;
+  const k = jobDate();
   if (editId) {
     job = S.jobs.find(j => j.id === editId);
     Object.assign(job, data, { edited: Date.now() });
+    if (dayKey(job.ts) !== k) job.ts = tsForDay(k, job.id);
   } else {
-    job = Object.assign({ id: uid(), ts: Date.now() }, data);
+    job = Object.assign({ id: uid(), ts: tsForDay(k) }, data);
     S.jobs.push(job);
-    const k = todayKey();
-    if (!S.dayDistrict[k] && S.lastDistrict) S.dayDistrict[k] = S.lastDistrict;
+    if (k === todayKey() && !S.dayDistrict[k] && S.lastDistrict) S.dayDistrict[k] = S.lastDistrict;
   }
   save();
   const wasEdit = !!editId;
-  form = emptyForm(); editId = null; syncJob();
-  toast(wasEdit ? 'Изменения сохранены' : 'Сохранено в отчёт' + (districtOf(todayKey()) ? '' : ' · не забудьте выбрать район'));
-  if (wasEdit) { histDay = dayKey(job.ts); showTab('hist'); }
+  const keepDate = wasEdit ? '' : form.date; // несколько забытых заявок подряд — дата остаётся
+  form = emptyForm(); form.date = keepDate; editId = null; syncJob(); syncHeader();
+  const when = k === todayKey() ? '' : ' за ' + keyShort(k);
+  toast(wasEdit ? 'Изменения сохранены' : 'Сохранено в отчёт' + when + (districtOf(k) ? '' : ' · не забудьте выбрать район'));
+  if (wasEdit) { histDay = k; showTab('hist'); }
   else window.scrollTo(0, 0);
 }
 
@@ -564,17 +586,14 @@ function jobItem(j, showDate) {
       <button class="link red" data-del="${j.id}">Удалить</button>
     </div></div>`;
 }
-function dayNav(cur, idPrefix, days, count) {
+function dayNav(cur, idPrefix, count) {
   const today = todayKey();
-  const prev = days.filter(d => d < cur).pop();
-  let next = days.find(d => d > cur);
-  if (!next && cur < today) next = today;
-  const isT = cur === today, isY = cur === dayKey(Date.now() - 864e5);
+  const isT = cur === today, isY = cur === shiftDay(today, -1);
   return `<div class="daynav">
-      <button class="dn-arrow" data-day="${prev || ''}" ${prev ? '' : 'disabled'}>‹</button>
+      <button class="dn-arrow" data-day="${shiftDay(cur, -1)}">‹</button>
       <button class="dn-title" id="${idPrefix}Pick"><b>${isT ? 'Сегодня' : isY ? 'Вчера' : esc(dateLong(cur))}</b>
-        <small>${isT || isY ? esc(dateLong(cur)) + ' · ' : ''}заявок: ${count} ▾</small></button>
-      <button class="dn-arrow" data-day="${next || ''}" ${next ? '' : 'disabled'}>›</button>
+        <small>${isT || isY ? esc(dateLong(cur)) + ' · ' : ''}заявок: ${count} · <svg class="ic" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4M16 3v4"/></svg></small></button>
+      <button class="dn-arrow" data-day="${cur < today ? shiftDay(cur, 1) : ''}" ${cur < today ? '' : 'disabled'}>›</button>
     </div>`;
 }
 function renderHist() {
@@ -589,7 +608,7 @@ function renderHist() {
   const s = sumMat(js);
   const sum = MATS.filter(m => s[m.id]).map(m => `${m.short} ${fmt(s[m.id])} ${m.unit}`).join(' · ');
   const isT = histDay === todayKey(), isY = histDay === dayKey(Date.now() - 864e5);
-  let html = dayNav(histDay, 'day', jobDays(), js.length);
+  let html = dayNav(histDay, 'day', js.length);
   html += `<label class="dist-row"><span>Район работы</span><select id="histDist"></select></label>`;
   if (js.length) {
     html += `<button class="btn primary full" id="btnDayReport" style="margin:0 0 10px">Скопировать отчёт за ${isT ? 'сегодня' : isY ? 'вчера' : 'день'} (${js.length})</button>`;
@@ -599,19 +618,43 @@ function renderHist() {
     html += `<div class="empty-note">${S.jobs.length ? 'В этот день заявок нет' : 'Сохранённых заявок пока нет'}</div>`;
   }
   $('histList').innerHTML = html;
-  bindDistrictSelect($('histDist'), histDay, () => { renderHist(); if (histDay === todayKey()) syncHeader(); });
+  bindDistrictSelect($('histDist'), histDay, () => { renderHist(); syncHeader(); });
 }
 
-function dayPickSheet(cur, onPick) {
-  const days = jobDays().reverse();
-  if (!days.length) return toast('Заявок пока нет');
-  openSheet(`<h2>Выберите день</h2>
-    ${days.map(d => {
-      const n = jobsOfDay(d).length, dist = S.dayDistrict[d];
-      const t = dayTitle(d), label = (t === 'Сегодня' || t === 'Вчера') ? t + ' · ' + dateLong(d) : dateLong(d);
-      return `<button class="dayrow${d === cur ? ' on' : ''}" data-pick="${d}"><span>${esc(label)}${dist ? `<small>${esc(dist)}</small>` : ''}</span><b>${n}</b></button>`;
-    }).join('')}`, b => {
-    b.onclick = e => { const r = e.target.closest('[data-pick]'); if (!r) return; closeSheet(); onPick(r.dataset.pick); };
+// календарь: рабочие дни (есть заявки) подсвечены, будущее недоступно
+function calendarSheet(cur, title, onPick) {
+  let mk = cur.slice(0, 7);
+  const counts = {};
+  for (const j of S.jobs) { const k = dayKey(j.ts); counts[k] = (counts[k] || 0) + 1; }
+  const draw = () => {
+    const [Y, M] = mk.split('-').map(Number), today = todayKey();
+    const first = new Date(Y, M - 1, 1), lead = (first.getDay() + 6) % 7, dim = new Date(Y, M, 0).getDate();
+    let cells = '';
+    for (let i = 0; i < lead; i++) cells += '<span></span>';
+    let work = 0;
+    for (let d = 1; d <= dim; d++) {
+      const k = `${Y}-${pad(M)}-${pad(d)}`, n = counts[k] || 0, fut = k > today;
+      if (n) work++;
+      cells += `<button class="cd${n ? ' work' : ''}${k === today ? ' today' : ''}${k === cur ? ' sel' : ''}" data-k="${k}" ${fut ? 'disabled' : ''}>
+        ${d}${n ? `<i>${n}</i>` : ''}</button>`;
+    }
+    const canNext = shiftMonth(mk, 1) <= today.slice(0, 7);
+    $('calBody').innerHTML = `<div class="cal-head">
+        <button class="dn-arrow" data-m="-1">‹</button><b>${monthTitle(mk)}</b>
+        <button class="dn-arrow" data-m="1" ${canNext ? '' : 'disabled'}>›</button></div>
+      <div class="cal-wd">${['Пн','Вт','Ср','Чт','Пт','Сб','Вс'].map(w => `<span>${w}</span>`).join('')}</div>
+      <div class="cal-grid">${cells}</div>
+      <p class="hint cal-legend"><span class="lg-work"></span> рабочий день (цифра — заявок) · за месяц рабочих дней: ${work}</p>`;
+  };
+  openSheet(`<h2>${esc(title)}</h2><div id="calBody"></div>
+    <button class="btn full" id="calToday">Сегодня</button>`, b => {
+    draw();
+    b.onclick = e => {
+      const t = e.target.closest('button'); if (!t || t.disabled) return;
+      if (t.dataset.m) { mk = shiftMonth(mk, +t.dataset.m); draw(); return; }
+      const k = t.id === 'calToday' ? todayKey() : t.dataset.k;
+      if (k) { closeSheet(); onPick(k); }
+    };
   });
 }
 
@@ -835,7 +878,7 @@ function syncHeader() {
   $('title').hidden = onJob;
   $('distBox').hidden = !onJob;
   $('title').textContent = TITLES[tab];
-  if (onJob) bindDistrictSelect($('district'), todayKey(), syncHeader);
+  if (onJob) bindDistrictSelect($('district'), jobDate(), syncHeader);
 }
 function showTab(t) {
   tab = t;
@@ -880,13 +923,13 @@ function init() {
     const t = e.target.closest('button'); if (!t) return;
     const d = t.dataset;
     if (t.id === 'btnDayReport') return dayReport(histDay);
-    if (t.id === 'dayPick') return dayPickSheet(histDay, k => { histDay = k; renderHist(); });
+    if (t.id === 'dayPick') return calendarSheet(histDay, 'Выберите день', k => { histDay = k; renderHist(); });
     if (t.classList.contains('dn-arrow')) { if (d.day) { histDay = d.day; renderHist(); } return; }
     if (d.copy) { const j = S.jobs.find(x => x.id === d.copy); toast((await copy(jobText(j))) ? 'Скопировано' : 'Не удалось скопировать'); }
     if (d.edit) {
       const j = S.jobs.find(x => x.id === d.edit);
       editId = j.id;
-      form = { acc: j.acc, works: Object.assign({}, j.works), qty: Object.assign({}, j.qty), dopText: j.dopText || '',
+      form = { date: dayKey(j.ts), acc: j.acc, works: Object.assign({}, j.works), qty: Object.assign({}, j.qty), dopText: j.dopText || '',
         mat: MATS.reduce((a, m) => { a[m.id] = j.mat[m.id] ? fmt(j.mat[m.id]) : ''; return a; }, {}) };
       showTab('job');
     }

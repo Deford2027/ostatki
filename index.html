@@ -29,6 +29,13 @@
       <button class="link" id="btnCancelEdit">Отменить</button>
     </div>
 
+    <div class="field">
+      <span>Дата заявки</span>
+      <button type="button" class="date-btn" id="jobDate"><svg class="ic" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4M16 3v4"/></svg><b id="jobDateTxt"></b><i>▾</i></button>
+      <div class="date-warn" id="jobDateWarn" hidden>Заявка запишется не на сегодня
+        <button type="button" class="link" id="jobDateToday">Вернуть сегодня</button></div>
+    </div>
+
     <label class="field">
       <span>Лицевой счёт</span>
       <input id="acc" inputmode="numeric" autocomplete="off" placeholder="654012290784">
