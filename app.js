@@ -1,5 +1,5 @@
 'use strict';
-const APP_VERSION = '1.14';
+const APP_VERSION = '1.15';
 window.addEventListener('error', e => {
   const t = document.getElementById('toast');
   if (t) { t.textContent = 'Ошибка: ' + (e.message || e); t.hidden = false; }
@@ -273,7 +273,7 @@ function addDistrictSheet(onAdd, onCancel) {
       if (!S.settings.districts.includes(v)) S.settings.districts.push(v);
       save(); closeSheet(); onAdd(v);
     };
-    setTimeout(() => $('newDist').focus(), 100);
+    setTimeout(() => { const el = $('newDist'); if (el) el.focus(); }, 100);
   });
 }
 
@@ -522,7 +522,7 @@ function kalymSheet(id) {
       else S.jobs.push({ id: uid(), ts: tsForDay(k), kind: 'kalym', acc: '', who, works: {}, qty: {}, mat: {}, text, price: sum });
       save(); closeSheet(); renderAll(); toast(j ? 'Сохранено' : 'Калым записан: ' + money(sum));
     };
-    if (!j) setTimeout(() => $('kText').focus(), 100);
+    if (!j) setTimeout(() => { const el = $('kText'); if (el) el.focus(); }, 100);
   });
 }
 async function pasteAcc() {
@@ -746,6 +746,20 @@ function dayNav(cur, idPrefix, count) {
       <button class="dn-arrow" data-day="${cur < today ? shiftDay(cur, 1) : ''}" ${cur < today ? '' : 'disabled'}>›</button>
     </div>`;
 }
+function histStats(key) {
+  const mk = key.slice(0, 7), dayJ = jobsOfDay(key).filter(j => !isKalym(j));
+  const monJ = S.jobs.filter(j => !isKalym(j) && monthKey(j.ts) === mk);
+  const inputs = list => list.filter(j => j.works.inet).length;
+  const kal = jobsOfDay(key).filter(isKalym).length;
+  const other = W().filter(w => w.id !== 'inet').map(w => {
+    const n = dayJ.reduce((a, j) => a + (j.works[w.id] ? (w.qty ? qtyOf(j, w.id) : 1) : 0), 0);
+    return n ? `${w.name.toLowerCase()} ${n}` : '';
+  }).filter(Boolean);
+  return `<div class="hstats"><div class="group-title" style="margin-top:0">Статистика</div>
+    <div class="hs-grid"><div><span>Вводов за день</span><b>${inputs(dayJ)}</b></div>
+    <div><span>Вводов за ${MONTHS_N[+mk.slice(5) - 1]}</span><b>${inputs(monJ)}</b></div></div>
+    <p class="hint">Заявок за день: ${dayJ.length}${kal ? ` · калымов: ${kal}` : ''}${other.length ? '<br>' + esc(other.join(' · ')) : ''}</p></div>`;
+}
 function renderHist() {
   const q = $('search').value.replace(/\D/g, '');
   if (q) { // поиск по всем дням
@@ -766,6 +780,7 @@ function renderHist() {
     if (nRep) html += `<button class="btn primary full" id="btnDayReport" style="margin:0 0 10px">Скопировать отчёт за ${isT ? 'сегодня' : isY ? 'вчера' : 'день'} (${nRep})</button>`;
     if (sum) html += `<div class="day-sum">Расход за день: ${esc(sum)}</div>`;
     html += js.map(j => jobItem(j)).join('');
+    html += histStats(histDay);
   } else {
     html += `<div class="empty-note">${S.jobs.length ? 'В этот день заявок нет' : 'Сохранённых заявок пока нет'}</div>`;
   }
@@ -1124,9 +1139,11 @@ function settingsSheet() {
     <button class="btn primary full big" id="sSave">Сохранить настройки</button>
 
     <div class="group-title">Резервная копия</div>
-    <p class="hint">Данные хранятся только в этом телефоне. Время от времени сохраняйте копию (например, себе в Telegram).</p>
-    <div class="actions"><button class="btn" id="sExport">Поделиться копией</button>
-    <button class="btn" id="sImport">Восстановить</button></div>
+    <p class="hint">Данные хранятся только в этом телефоне. В файл копии попадает всё: заявки, калымы, материал, чеки, план, районы и настройки. Сохраняйте копию время от времени (например, себе в Telegram или на Диск).</p>
+    <button class="btn primary full" id="sExport">Сохранить копию в файл</button>
+    <div class="actions"><button class="btn" id="sImportFile">Восстановить из файла</button>
+    <button class="btn" id="sImport">Вставить текстом</button></div>
+    <input type="file" id="sFile" accept=".json,application/json,text/plain,*/*" hidden>
     <button class="link center red" id="sWipe">Удалить все данные</button>
     <p class="hint" style="text-align:center;margin-top:14px">Ачоты ${APP_VERSION} · Заявок: ${S.jobs.length} · Получений: ${S.receipts.length}</p>`, b => {
     $('workCards').onclick = e => { const x = e.target.closest('[data-cdel]'); if (x) x.closest('.wcard').remove(); };
@@ -1156,14 +1173,35 @@ function settingsSheet() {
     };
     $('sReset').onclick = () => b.querySelectorAll('[data-tpl]').forEach(i => { if (DEFAULT_SETTINGS.tpl[i.dataset.tpl]) i.value = DEFAULT_SETTINGS.tpl[i.dataset.tpl]; });
     $('sExport').onclick = () => {
-      const d = new Date();
-      share(JSON.stringify(S), `Ачоты — копия ${pad(d.getDate())}.${pad(d.getMonth() + 1)}.${d.getFullYear()}`);
+      const d = new Date(), stamp = `${pad(d.getDate())}.${pad(d.getMonth() + 1)}.${d.getFullYear()}`;
+      const data = Object.assign({ app: 'Ачоты', appVersion: APP_VERSION, backupAt: d.toISOString() }, S);
+      saveFile(`Ачоты копия ${stamp}.json`, new TextEncoder().encode(JSON.stringify(data, null, 1)), 'application/json');
     };
     $('sImport').onclick = importSheet;
+    $('sImportFile').onclick = () => $('sFile').click();
+    $('sFile').onchange = () => {
+      const f = $('sFile').files[0]; if (!f) return;
+      const r = new FileReader();
+      r.onload = () => restoreFromText(String(r.result));
+      r.onerror = () => toast('Не удалось прочитать файл');
+      r.readAsText(f);
+    };
     $('sWipe').onclick = () => confirmSheet('Удалить всё?', 'Все заявки, получения и настройки будут стёрты без возврата.', 'Удалить', () => {
       localStorage.removeItem(KEY); localStorage.removeItem(DRAFT); S = load();
       save(); form = emptyForm(); editId = null; syncHeader(); renderAll(); toast('Данные удалены');
     });
+  });
+}
+function restoreFromText(txt) {
+  let d;
+  try { d = JSON.parse(txt); } catch (e) { return toast('Это не похоже на копию Ачотов'); }
+  if (!d || !Array.isArray(d.jobs) || !Array.isArray(d.receipts)) return toast('В файле нет данных Ачотов');
+  const when = d.backupAt ? new Date(d.backupAt) : null;
+  confirmSheet('Восстановить копию?', `В копии${when ? ' от ' + pad(when.getDate()) + '.' + pad(when.getMonth() + 1) + '.' + when.getFullYear() : ''}: заявок ${d.jobs.length}. Текущие данные на телефоне будут заменены.`, 'Восстановить', () => {
+    delete d.app; delete d.appVersion; delete d.backupAt;
+    localStorage.setItem(KEY, JSON.stringify(d)); localStorage.removeItem(DRAFT);
+    S = load(); save(); form = emptyForm(); editId = null;
+    renderWorksList(); syncHeader(); renderAll(); toast(`Восстановлено: ${S.jobs.length} заявок`);
   });
 }
 function importSheet() {
@@ -1171,13 +1209,7 @@ function importSheet() {
     <textarea id="impText" placeholder='{"v":1,...}'></textarea>
     <div class="actions"><button class="btn ghost" id="iCancel">Отмена</button><button class="btn primary" id="iOk">Восстановить</button></div>`, () => {
     $('iCancel').onclick = closeSheet;
-    $('iOk').onclick = () => {
-      let d;
-      try { d = JSON.parse($('impText').value); } catch (e) { return toast('Это не похоже на копию'); }
-      if (!d || !Array.isArray(d.jobs) || !Array.isArray(d.receipts)) return toast('В копии нет заявок');
-      localStorage.setItem(KEY, JSON.stringify(d)); S = load(); save();
-      closeSheet(); syncHeader(); renderAll(); toast(`Восстановлено: ${S.jobs.length} заявок`);
-    };
+    $('iOk').onclick = () => restoreFromText($('impText').value);
   });
 }
 

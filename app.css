@@ -379,3 +379,11 @@ input[type=range]::-moz-range-thumb{width:26px;height:26px;border-radius:50%;bac
 .kalym-tag{font-size:15px;color:#7c3aed}
 #kWho{margin-top:0}
 .sheet #kText{font-family:inherit;font-size:16px;min-height:90px}
+
+/* статистика в истории */
+.hstats{background:var(--card);border:1.5px solid var(--line);border-radius:var(--r);padding:12px;margin-top:14px}
+.hs-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.hs-grid>div{background:var(--chip);border-radius:10px;padding:10px;display:flex;flex-direction:column}
+.hs-grid span{font-size:13px;color:var(--muted);font-weight:600}
+.hs-grid b{font-size:28px;font-weight:800;color:var(--accent)}
+.hstats .hint{margin:8px 0 0}
