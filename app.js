@@ -1,5 +1,5 @@
 'use strict';
-const APP_VERSION = '1.5';
+const APP_VERSION = '1.6';
 window.addEventListener('error', e => {
   const t = document.getElementById('toast');
   if (t) { t.textContent = 'Ошибка: ' + (e.message || e); t.hidden = false; }
@@ -673,6 +673,21 @@ function dayReport(key) {
 }
 
 /* ---------- экран «Заработок» ---------- */
+const RICH = 100000; // порог богатого котика за месяц
+const POOR_LINES = ['Котик бомжует. Подайте на корм!', 'Котик пока на дошираке', 'Котик считает мелочь в банке', 'Котик просит ещё заявок'];
+const RICH_LINES = ['Котик шикует!', 'Котик купается в бабках', 'Котик заказал устриц', 'Котик теперь на «вы»'];
+function catCard(total, mk) {
+  const rich = total >= RICH, lines = rich ? RICH_LINES : POOR_LINES;
+  const line = lines[(+mk.slice(5) + Math.floor(total / 10000)) % lines.length];
+  const pct = Math.min(100, total / RICH * 100);
+  return `<div class="cat-card ${rich ? 'rich' : 'poor'}">
+    <img src="icons/cat-${rich ? 'rich' : 'poor'}.webp" alt="">
+    <div class="cat-txt"><b>${line}</b>
+      ${rich ? `<span>Сверх ${money(RICH)}: +${money(total - RICH)}</span>`
+             : `<span>До богатого котика: ${money(RICH - total)}</span>`}
+      <div class="bar"><i style="width:${pct}%"></i></div></div></div>`;
+}
+
 const monthKey = ts => dayKey(ts).slice(0, 7);
 function monthTitle(mk) { const [Y, M] = mk.split('-').map(Number); return MONTHS_N[M - 1][0].toUpperCase() + MONTHS_N[M - 1].slice(1) + ' ' + Y; }
 function shiftMonth(mk, d) { const [Y, M] = mk.split('-').map(Number); const x = new Date(Y, M - 1 + d, 1); return x.getFullYear() + '-' + pad(x.getMonth() + 1); }
@@ -697,6 +712,7 @@ function renderEarn() {
       ${isCur ? `<div class="ecard"><span>Сегодня</span><b>${money(today)}</b><small>${tjobs.length} ${plural(tjobs.length, 'заявка', 'заявки', 'заявок')}</small></div>` :
         `<div class="ecard"><span>В среднем за день</span><b>${money(days.length ? total / days.length : 0)}</b><small>${days.length} ${plural(days.length, 'день', 'дня', 'дней')}</small></div>`}
     </div>
+    ${catCard(total, earnMonth)}
     ${noPrices ? `<div class="note">Цены услуг не заданы. Укажите их в ⚙ Настройки → «Цены услуг».</div>` : ''}
     <button class="btn primary full" id="btnXlsx" ${mjobs.length ? '' : 'disabled'}>Выгрузить в Excel за ${MONTHS_N[+earnMonth.slice(5) - 1]}</button>`;
   if (!days.length) html += `<div class="empty-note">В этом месяце заявок нет</div>`;

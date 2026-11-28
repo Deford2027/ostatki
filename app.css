@@ -266,3 +266,19 @@ input[type=range]::-moz-range-thumb{width:26px;height:26px;border-radius:50%;bac
 
 .ic{flex:none;vertical-align:-2px}
 .cal-legend .lg-work{flex:none}
+
+/* котик в заработке */
+.cat-card{display:flex;align-items:center;gap:10px;background:var(--card);border:1.5px solid var(--line);border-radius:var(--r);padding:8px 12px 8px 6px;margin-bottom:10px}
+.cat-card img{width:104px;height:104px;flex:none;object-fit:contain}
+.cat-card.poor img{animation:shiver 3s ease-in-out infinite}
+.cat-card.rich{border-color:#eab308;background:linear-gradient(135deg,var(--card),rgba(234,179,8,.18))}
+.cat-card.rich img{animation:bounce 2.4s ease-in-out infinite}
+.cat-txt{flex:1;min-width:0;display:flex;flex-direction:column;gap:4px}
+.cat-txt b{font-size:16px;line-height:1.25}
+.cat-txt span{font-size:13px;color:var(--muted)}
+.cat-txt .bar{height:8px;border-radius:4px;background:var(--line);overflow:hidden;margin-top:2px}
+.cat-txt .bar i{display:block;height:100%;background:var(--warn)}
+.cat-card.rich .bar i{background:#eab308}
+@keyframes shiver{0%,100%{transform:rotate(0)}45%{transform:rotate(0)}50%{transform:rotate(-3deg)}55%{transform:rotate(3deg)}60%{transform:rotate(0)}}
+@keyframes bounce{0%,100%{transform:translateY(0)}50%{transform:translateY(-5px)}}
+@media (prefers-reduced-motion:reduce){.cat-card img{animation:none!important}}
