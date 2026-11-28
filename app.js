@@ -1,5 +1,5 @@
 'use strict';
-const APP_VERSION = '1.16';
+const APP_VERSION = '1.17';
 window.addEventListener('error', e => {
   const t = document.getElementById('toast');
   if (t) { t.textContent = 'Ошибка: ' + (e.message || e); t.hidden = false; }
@@ -767,7 +767,7 @@ function histStats(key) {
   if (!items.length) return '';
   return `<div class="hstats"><div class="hs-head"><b>Статистика</b><span>за день</span><span>за ${MONTHS_N[+mk.slice(5) - 1]}</span></div>
     ${items.map(it => `<div class="hs-row"><span>${esc(it.name)}</span><b>${statValue(it, dayL)}</b><b>${statValue(it, monL)}</b></div>`).join('')}
-    <p class="hint">Что показывать — в ⚙ Настройках → «Статистика в истории»</p></div>`;
+    </div>`;
 }
 function renderHist() {
   const q = $('search').value.replace(/\D/g, '');

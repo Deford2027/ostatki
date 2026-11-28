@@ -400,3 +400,12 @@ input[type=range]::-moz-range-thumb{width:26px;height:26px;border-radius:50%;bac
 .stat-pick{display:grid;grid-template-columns:1fr 1fr;gap:6px}
 .stat-pick label{display:flex;align-items:center;gap:8px;background:var(--card);border:1.5px solid var(--line);border-radius:10px;padding:10px;font-size:14px}
 .stat-pick input{width:20px;height:20px;accent-color:var(--accent);flex:none}
+/* компактная статистика */
+.hstats{padding:8px 12px;margin-top:10px}
+.hs-head,.hs-row{grid-template-columns:1fr 56px 76px;gap:4px}
+.hs-head{padding-bottom:4px}
+.hs-head b{font-size:13px;color:var(--muted);text-transform:uppercase;letter-spacing:.03em}
+.hs-head span{font-size:11px}
+.hs-row{padding:4px 0}
+.hs-row span{font-size:14px;font-weight:500}
+.hs-row b{font-size:15px;font-weight:700}
