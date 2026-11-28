@@ -387,3 +387,16 @@ input[type=range]::-moz-range-thumb{width:26px;height:26px;border-radius:50%;bac
 .hs-grid span{font-size:13px;color:var(--muted);font-weight:600}
 .hs-grid b{font-size:28px;font-weight:800;color:var(--accent)}
 .hstats .hint{margin:8px 0 0}
+
+/* статистика: таблица */
+.hs-head,.hs-row{display:grid;grid-template-columns:1fr 70px 90px;align-items:center;gap:6px}
+.hs-head{padding-bottom:6px;border-bottom:1px solid var(--line)}
+.hs-head b{font-size:16px}
+.hs-head span{font-size:12px;color:var(--muted);text-align:right;font-weight:600}
+.hs-row{padding:8px 0;border-bottom:1px solid var(--line)}
+.hs-row:last-of-type{border-bottom:0}
+.hs-row span{font-weight:550}
+.hs-row b{text-align:right;font-size:20px;font-weight:800;color:var(--accent);white-space:nowrap}
+.stat-pick{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.stat-pick label{display:flex;align-items:center;gap:8px;background:var(--card);border:1.5px solid var(--line);border-radius:10px;padding:10px;font-size:14px}
+.stat-pick input{width:20px;height:20px;accent-color:var(--accent);flex:none}

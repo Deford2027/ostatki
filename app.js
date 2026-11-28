@@ -1,5 +1,5 @@
 'use strict';
-const APP_VERSION = '1.15';
+const APP_VERSION = '1.16';
 window.addEventListener('error', e => {
   const t = document.getElementById('toast');
   if (t) { t.textContent = 'Ошибка: ' + (e.message || e); t.hidden = false; }
@@ -46,6 +46,7 @@ const DEFAULT_SETTINGS = {
   },
   price: { inet: 2000, ott: 0, tv: 0, atv: 0, amini: 0, cam: 1400, sim: 0, camdel: 0, dop: 200 },
   defWorks: ['inet', 'sim'],
+  stats: ['inet'],
   low: { opt: 200, adv: 10, utpOut: 50, utpIn: 50 },
   districts: ['Тогучин', 'Черепаново', 'Березиково', 'Маслянино', 'Коурак'],
 };
@@ -98,6 +99,7 @@ function load() {
   st.low = Object.assign({}, DEFAULT_SETTINGS.low, st.low);
   if (!Array.isArray(st.defWorks)) st.defWorks = DEFAULT_SETTINGS.defWorks.slice();
   if (!Array.isArray(st.custom)) st.custom = [];
+  if (!Array.isArray(st.stats)) st.stats = DEFAULT_SETTINGS.stats.slice();
   if (!Array.isArray(st.districts)) st.districts = DEFAULT_SETTINGS.districts.slice();
   if (!Array.isArray(st.workers) || st.workers.length !== 2) st.workers = ['Тима', 'Женя'];
   for (const mk of Object.keys(s.checks)) for (const c of s.checks[mk]) if (!c.date) c.date = mk + '-01';
@@ -746,19 +748,26 @@ function dayNav(cur, idPrefix, count) {
       <button class="dn-arrow" data-day="${cur < today ? shiftDay(cur, 1) : ''}" ${cur < today ? '' : 'disabled'}>›</button>
     </div>`;
 }
+// что можно выводить в статистике: работы, заявки, калымы, материалы
+function statItems() {
+  return [{ id: 'jobs', name: 'Заявок' }, { id: 'kalym', name: 'Калымов' }]
+    .concat(W().map(w => ({ id: w.id, name: w.id === 'inet' ? 'Вводов' : w.name, work: w })))
+    .concat(MATS.map(m => ({ id: m.id, name: m.name, mat: m })));
+}
+function statValue(it, list) {
+  if (it.id === 'kalym') return list.filter(isKalym).length;
+  const js = list.filter(j => !isKalym(j));
+  if (it.id === 'jobs') return js.length;
+  if (it.mat) return fmt(js.reduce((a, j) => a + num(j.mat[it.id]), 0)) + ' ' + it.mat.unit;
+  return js.reduce((a, j) => a + (j.works[it.id] ? (it.work.qty ? qtyOf(j, it.id) : 1) : 0), 0);
+}
 function histStats(key) {
-  const mk = key.slice(0, 7), dayJ = jobsOfDay(key).filter(j => !isKalym(j));
-  const monJ = S.jobs.filter(j => !isKalym(j) && monthKey(j.ts) === mk);
-  const inputs = list => list.filter(j => j.works.inet).length;
-  const kal = jobsOfDay(key).filter(isKalym).length;
-  const other = W().filter(w => w.id !== 'inet').map(w => {
-    const n = dayJ.reduce((a, j) => a + (j.works[w.id] ? (w.qty ? qtyOf(j, w.id) : 1) : 0), 0);
-    return n ? `${w.name.toLowerCase()} ${n}` : '';
-  }).filter(Boolean);
-  return `<div class="hstats"><div class="group-title" style="margin-top:0">Статистика</div>
-    <div class="hs-grid"><div><span>Вводов за день</span><b>${inputs(dayJ)}</b></div>
-    <div><span>Вводов за ${MONTHS_N[+mk.slice(5) - 1]}</span><b>${inputs(monJ)}</b></div></div>
-    <p class="hint">Заявок за день: ${dayJ.length}${kal ? ` · калымов: ${kal}` : ''}${other.length ? '<br>' + esc(other.join(' · ')) : ''}</p></div>`;
+  const mk = key.slice(0, 7), dayL = jobsOfDay(key), monL = S.jobs.filter(j => monthKey(j.ts) === mk);
+  const items = statItems().filter(it => S.settings.stats.includes(it.id));
+  if (!items.length) return '';
+  return `<div class="hstats"><div class="hs-head"><b>Статистика</b><span>за день</span><span>за ${MONTHS_N[+mk.slice(5) - 1]}</span></div>
+    ${items.map(it => `<div class="hs-row"><span>${esc(it.name)}</span><b>${statValue(it, dayL)}</b><b>${statValue(it, monL)}</b></div>`).join('')}
+    <p class="hint">Что показывать — в ⚙ Настройках → «Статистика в истории»</p></div>`;
 }
 function renderHist() {
   const q = $('search').value.replace(/\D/g, '');
@@ -1121,6 +1130,10 @@ function settingsSheet() {
     <div id="workCards">${W().map(workCard).join('')}</div>
     <button class="btn full" id="sAddWork">＋ Добавить свою работу</button>
 
+    <div class="group-title">Статистика в истории</div>
+    <p class="hint">Отмеченное показывается внизу «Истории»: за день и за месяц.</p>
+    <div class="stat-pick">${statItems().map(it => `<label><input type="checkbox" data-stat="${it.id}" ${S.settings.stats.includes(it.id) ? 'checked' : ''}><span>${esc(it.name)}</span></label>`).join('')}</div>
+
     <div class="group-title">Работники</div>
     <div class="tpl"><span>Первый</span><input data-worker="0" value="${esc(S.settings.workers[0])}" autocomplete="off"></div>
     <div class="tpl"><span>Второй</span><input data-worker="1" value="${esc(S.settings.workers[1])}" autocomplete="off"></div>
@@ -1162,6 +1175,7 @@ function settingsSheet() {
         const ti = c.querySelector('[data-tpl]'); if (!ti.value.trim()) ti.value = name.toLowerCase();
       });
       S.settings.custom = custom;
+      S.settings.stats = [...b.querySelectorAll('[data-stat]')].filter(i => i.checked).map(i => i.dataset.stat);
       S.settings.defWorks = [...b.querySelectorAll('[data-def]')].filter(i => i.checked).map(i => i.dataset.def);
       b.querySelectorAll('[data-tpl]').forEach(i => (S.settings.tpl[i.dataset.tpl] = i.value.trim() || DEFAULT_SETTINGS.tpl[i.dataset.tpl] || ''));
       b.querySelectorAll('[data-price]').forEach(i => (S.settings.price[i.dataset.price] = num(i.value)));
