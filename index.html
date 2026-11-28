@@ -39,7 +39,8 @@
 
     <label class="field">
       <span>Лицевой счёт</span>
-      <input id="acc" inputmode="numeric" autocomplete="off" placeholder="654012290784">
+      <div class="acc-row"><input id="acc" inputmode="numeric" autocomplete="off" placeholder="654012290784">
+        <button type="button" class="btn paste" id="btnPaste"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="8" y="3" width="8" height="4" rx="1"/><path d="M16 5h2a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h2"/></svg>Вставить</button></div>
       <small class="warn" id="accWarn" hidden></small>
     </label>
 
@@ -60,6 +61,7 @@
 
     <button class="btn primary full big" id="btnSave">Сохранить в отчёт</button>
     <button class="link center" id="btnClear">Очистить форму</button>
+    <button type="button" class="kalym-link" id="btnKalym">＋ Официальный калым</button>
   </section>
 
   <!-- СКЛАД -->

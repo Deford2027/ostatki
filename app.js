@@ -1,5 +1,5 @@
 'use strict';
-const APP_VERSION = '1.12';
+const APP_VERSION = '1.14';
 window.addEventListener('error', e => {
   const t = document.getElementById('toast');
   if (t) { t.textContent = 'Ошибка: ' + (e.message || e); t.hidden = false; }
@@ -9,18 +9,26 @@ window.addEventListener('error', e => {
 const KEY = 'ostatki.v1';
 const DRAFT = 'ostatki.draft';
 
-const WORKS = [ // порядок на экране; qty — можно указать количество
+const BASE_WORKS = [ // порядок на экране; qty — можно указать количество
   { id: 'inet',   name: 'Ввод интернет' },
   { id: 'ott',    name: 'ОТТ ТВ' },
   { id: 'tv',     name: 'ТВ',              qty: true },
   { id: 'atv',    name: 'Андроид ТВ',      qty: true },
+  { id: 'amini',  name: 'Андроид мини',    qty: true },
   { id: 'cam',    name: 'Камера подвес',   qty: true },
   { id: 'sim',    name: 'Доставка сим',    qty: true },
   { id: 'camdel', name: 'Доставка камеры', qty: true },
   { id: 'dop',    name: 'Доп работы' },
 ];
 // порядок в тексте, как в отчётах: ввод инет Отт ТВ андроид мини ТВ доставка сим камера подвес
-const TEXT_ORDER = ['inet', 'ott', 'atv', 'tv', 'sim', 'camdel', 'cam', 'dop'];
+const TEXT_ORDER = ['inet', 'ott', 'amini', 'atv', 'tv', 'sim', 'camdel', 'cam'];
+// все работы: базовые + свои из настроек (свои стоят перед «Доп работами»)
+function W() {
+  const custom = (S.settings.custom || []).map(c => ({ id: c.id, name: c.name, qty: !!c.qty, custom: true }));
+  const dop = BASE_WORKS.find(w => w.id === 'dop');
+  return BASE_WORKS.filter(w => w.id !== 'dop').concat(custom, [dop]);
+}
+const textOrder = () => TEXT_ORDER.concat((S.settings.custom || []).map(c => c.id), ['dop']);
 
 const MATS = [
   // slide: ползунок (0 = не тратил, дальше от min до max с шагом 1); even: только чётные
@@ -32,11 +40,12 @@ const MATS = [
 
 const DEFAULT_SETTINGS = {
   tpl: {
-    inet: 'ввод инет', ott: 'Отт ТВ', tv: 'ТВ', atv: 'андроид мини',
+    inet: 'ввод инет', ott: 'Отт ТВ', tv: 'ТВ', atv: 'андроид тв', amini: 'андроид мини',
     cam: 'камера подвес', sim: 'доставка сим', camdel: 'доставка камеры', dop: 'доп работы',
     opt: 'оптика {n}м', adv: '{n} {адвак,адвака,адваков}', utpOut: 'ютп4 {n}м', utpIn: 'ютп2 {n}м',
   },
-  price: { inet: 2000, ott: 0, tv: 0, atv: 0, cam: 1400, sim: 0, camdel: 0, dop: 200 },
+  price: { inet: 2000, ott: 0, tv: 0, atv: 0, amini: 0, cam: 1400, sim: 0, camdel: 0, dop: 200 },
+  defWorks: ['inet', 'sim'],
   low: { opt: 200, adv: 10, utpOut: 50, utpIn: 50 },
   districts: ['Тогучин', 'Черепаново', 'Березиково', 'Маслянино', 'Коурак'],
 };
@@ -53,7 +62,9 @@ let earnMonth = null; // 'ГГГГ-ММ' в «Заработке»
 let form = emptyForm();
 
 function emptyForm() {
-  return { date: '', who: 'both', acc: '', works: {}, qty: {}, dopText: '', mat: { opt: '', adv: '', utpOut: '', utpIn: '' } };
+  const works = {}, qty = {};
+  if (typeof S !== 'undefined' && S) for (const w of W()) if (S.settings.defWorks.includes(w.id)) { works[w.id] = true; if (w.qty) qty[w.id] = 1; }
+  return { date: '', who: 'both', acc: '', works, qty, dopText: '', mat: { opt: '', adv: '', utpOut: '', utpIn: '' } };
 }
 const clone = o => JSON.parse(JSON.stringify(o));
 function load() {
@@ -73,9 +84,20 @@ function load() {
   const st = s.settings;
   if (st.tpl && !st.tplV2) for (const k in OLD_TPL) if (st.tpl[k] === OLD_TPL[k]) delete st.tpl[k];
   st.tplV2 = true;
+  if (!st.v3) {
+    if (st.tpl && st.tpl.atv === 'андроид мини') delete st.tpl.atv;
+    if (st.price && st.price.atv) { st.price.amini = st.price.atv; }
+    for (const j of s.jobs) if (j.works && j.works.atv) {
+      j.works.amini = true; delete j.works.atv;
+      if (j.qty && j.qty.atv) { j.qty.amini = j.qty.atv; delete j.qty.atv; }
+    }
+    st.v3 = true;
+  }
   st.tpl = Object.assign({}, DEFAULT_SETTINGS.tpl, st.tpl);
   st.price = Object.assign({}, DEFAULT_SETTINGS.price, st.price);
   st.low = Object.assign({}, DEFAULT_SETTINGS.low, st.low);
+  if (!Array.isArray(st.defWorks)) st.defWorks = DEFAULT_SETTINGS.defWorks.slice();
+  if (!Array.isArray(st.custom)) st.custom = [];
   if (!Array.isArray(st.districts)) st.districts = DEFAULT_SETTINGS.districts.slice();
   if (!Array.isArray(st.workers) || st.workers.length !== 2) st.workers = ['Тима', 'Женя'];
   for (const mk of Object.keys(s.checks)) for (const c of s.checks[mk]) if (!c.date) c.date = mk + '-01';
@@ -161,10 +183,12 @@ function workText(j, id) {
   else if (q > 1) s += ' ' + q + 'шт';
   return s;
 }
+const isKalym = j => j.kind === 'kalym';
 function jobText(j) {
+  if (isKalym(j)) return (j.text || 'калым').trim();
   const t = S.settings.tpl, parts = [];
   if (j.acc) parts.push(j.acc.trim());
-  for (const id of TEXT_ORDER) if (j.works[id]) parts.push(workText(j, id));
+  for (const id of textOrder()) if (j.works[id]) parts.push(workText(j, id));
   for (const m of MATS) {
     const n = num(j.mat[m.id]);
     if (n > 0) parts.push(fill(t[m.id], n));
@@ -173,7 +197,7 @@ function jobText(j) {
 }
 function autoPrice(j) {
   let s = 0;
-  for (const w of WORKS) if (j.works[w.id]) s += num(S.settings.price[w.id]) * (w.qty ? qtyOf(j, w.id) : 1);
+  for (const w of W()) if (j.works[w.id]) s += num(S.settings.price[w.id]) * (w.qty ? qtyOf(j, w.id) : 1);
   return s;
 }
 const jobPrice = j => (j.price != null && j.price !== '') ? num(j.price) : autoPrice(j);
@@ -324,12 +348,15 @@ const slideN = m => m.slide.max - m.slide.min + 1;
 const slideVal = (m, i) => i <= 0 ? 0 : m.slide.min + (i - 1);
 const slidePos = (m, v) => v <= 0 ? 0 : Math.max(1, Math.min(slideN(m), Math.round(v - m.slide.min) + 1));
 
-function buildJobForm() {
-  $('works').innerHTML = WORKS.map(w => `
+function renderWorksList() {
+  $('works').innerHTML = W().map(w => `
     <div class="wrow" data-w="${w.id}">
       <button type="button" class="wname"><span class="box"></span>${esc(w.name)}</button>
       ${w.qty ? `<div class="wqty"><button type="button" data-q="-1" aria-label="меньше">−</button><b id="q_${w.id}">0</b><button type="button" data-q="1" aria-label="больше">+</button></div>` : ''}
     </div>`).join('');
+}
+function buildJobForm() {
+  renderWorksList();
   $('matInputs').innerHTML = MATS.map(m => m.slide ? `
     <div class="mat">
       <div class="mat-row">
@@ -364,7 +391,7 @@ function buildJobForm() {
       if (n) { form.works[id] = true; form.qty[id] = n; } else { delete form.works[id]; delete form.qty[id]; }
     } else if (e.target.closest('.wname')) {
       if (form.works[id]) { delete form.works[id]; delete form.qty[id]; }
-      else { form.works[id] = true; if (WORKS.find(w => w.id === id).qty) form.qty[id] = 1; }
+      else { form.works[id] = true; if (W().find(w => w.id === id).qty) form.qty[id] = 1; }
       if (id === 'dop' && form.works.dop) setTimeout(() => $('dopText').focus(), 50);
     } else return;
     syncJob();
@@ -405,6 +432,8 @@ function buildJobForm() {
   });
   $('jobDateToday').onclick = () => { form.date = ''; syncJob(); syncHeader(); };
 
+  $('btnPaste').onclick = pasteAcc;
+  $('btnKalym').onclick = () => kalymSheet();
   $('btnSave').onclick = saveJob;
   $('btnClear').onclick = () => { form = emptyForm(); editId = null; syncJob(); syncHeader(); $('acc').focus(); };
   $('btnCancelEdit').onclick = () => { form = emptyForm(); editId = null; syncJob(); syncHeader(); };
@@ -436,7 +465,7 @@ function syncJob(typing) {
     el.innerHTML = `На руках: ${fmt(st.left[m.id])} ${m.unit} → останется <b>${fmt(after)} ${m.unit}</b>`;
   }
   // повтор лицевого
-  const acc = form.acc.trim(), dup = acc && S.jobs.find(j => j.acc.trim() === acc && j.id !== editId);
+  const acc = form.acc.trim(), dup = acc && S.jobs.find(j => !isKalym(j) && (j.acc || '').trim() === acc && j.id !== editId);
   $('accWarn').hidden = !dup;
   if (dup) $('accWarn').textContent = `Этот лицевой уже был ${dateShort(dup.ts)} — сохранить всё равно можно`;
 
@@ -469,6 +498,45 @@ function tsForDay(key, excludeId) {
   const [Y, M, D] = key.split('-').map(Number);
   return new Date(Y, M - 1, D, 12, 0).getTime();
 }
+/* официальный калым: работа без лицевого — свой текст и сумма; в заработок идёт, в отчёт за день — нет */
+function kalymSheet(id) {
+  const j = id ? S.jobs.find(x => x.id === id) : null;
+  const k = j ? dayKey(j.ts) : jobDate();
+  let who = j ? (j.who || 'both') : (form.who || 'both');
+  const whoBtns = () => WHO.slice().reverse().map(w => `<button type="button" data-kw="${w}" class="${w === who ? 'on' : ''}">${esc(whoName(w))}</button>`).join('');
+  openSheet(`<h2>${j ? 'Калым' : 'Официальный калым'}</h2>
+    <p class="hint">${esc(dateLong(k))}${k === todayKey() ? ' (сегодня)' : ''}. Без лицевого и материала. Сумма пойдёт в «Заработок», в отчёт за день — нет.</p>
+    <label class="field"><span>Что сделали</span><textarea id="kText" rows="3" placeholder="например, перетянули кабель в офисе, настроили роутер">${esc(j ? j.text || '' : '')}</textarea></label>
+    <label class="field"><span>Сумма, ₽</span><input id="kSum" inputmode="numeric" value="${j ? fmt(num(j.price)) : ''}" placeholder="0"></label>
+    <div class="field"><span>Кто работал</span><div class="seg" id="kWho">${whoBtns()}</div></div>
+    <div class="actions">${j ? '<button class="btn danger" id="kDel">Удалить</button>' : '<button class="btn ghost" id="kCancel">Отмена</button>'}
+    <button class="btn primary" id="kOk">Сохранить</button></div>`, () => {
+    $('kWho').onclick = e => { const b = e.target.closest('[data-kw]'); if (!b) return; who = b.dataset.kw; $('kWho').innerHTML = whoBtns(); };
+    if ($('kCancel')) $('kCancel').onclick = closeSheet;
+    if ($('kDel')) $('kDel').onclick = () => confirmSheet('Удалить калым?', jobText(j), 'Удалить', () => { S.jobs = S.jobs.filter(x => x.id !== j.id); save(); renderAll(); toast('Удалено'); });
+    $('kOk').onclick = () => {
+      const text = $('kText').value.trim(), sum = num($('kSum').value);
+      if (!text) return toast('Напишите, что сделали');
+      if (!sum) return toast('Укажите сумму');
+      if (j) Object.assign(j, { text, price: sum, who, edited: Date.now() });
+      else S.jobs.push({ id: uid(), ts: tsForDay(k), kind: 'kalym', acc: '', who, works: {}, qty: {}, mat: {}, text, price: sum });
+      save(); closeSheet(); renderAll(); toast(j ? 'Сохранено' : 'Калым записан: ' + money(sum));
+    };
+    if (!j) setTimeout(() => $('kText').focus(), 100);
+  });
+}
+async function pasteAcc() {
+  let txt = '';
+  try {
+    if (window.AndroidBridge && AndroidBridge.paste) txt = AndroidBridge.paste() || '';
+    else txt = await navigator.clipboard.readText();
+  } catch (e) {}
+  // берём самое длинное число (6+ цифр) — можно копировать целую строку с номером
+  const nums = (txt.match(/\d[\d \-]{4,}\d/g) || []).map(x => x.replace(/\D/g, '')).filter(x => x.length >= 6).sort((a, b) => b.length - a.length);
+  if (!nums.length) return toast(txt ? 'В буфере нет номера лицевого' : 'Буфер обмена пуст');
+  form.acc = nums[0]; $('acc').value = form.acc; syncJob(true);
+  toast('Вставлено: ' + form.acc);
+}
 function saveJob() {
   const acc = form.acc.trim();
   if (!acc) { toast('Введите лицевой счёт'); $('acc').focus(); return; }
@@ -481,7 +549,7 @@ function saveJob() {
     if (m.even && mat[m.id] % 2) mat[m.id] = Math.ceil(mat[m.id] / 2) * 2;
   }
   const qty = {};
-  for (const w of WORKS) if (w.qty && form.works[w.id]) qty[w.id] = qtyOf(form, w.id);
+  for (const w of W()) if (w.qty && form.works[w.id]) qty[w.id] = qtyOf(form, w.id);
   const data = {
     acc, who: WHO.includes(form.who) ? form.who : 'both', works: Object.assign({}, form.works), qty,
     dopText: form.works.dop ? (form.dopText || '').trim() : '', mat,
@@ -511,7 +579,7 @@ function saveJob() {
 /* ---------- экран «Склад» ---------- */
 function renderStock() {
   const st = stock(), from = periodStart(period);
-  const pJobs = S.jobs.filter(j => j.ts >= from);
+  const pJobs = S.jobs.filter(j => j.ts >= from && !isKalym(j));
   const pGot = sumMat(S.receipts.filter(r => r.ts >= from && r.type !== 'audit'));
   const pSpent = sumMat(pJobs);
   const pLabel = { day: 'сегодня', month: 'за месяц', all: 'всего' }[period];
@@ -530,11 +598,11 @@ function renderStock() {
   }).join('');
 
   const cnt = {}, pcs = {};
-  WORKS.forEach(w => { cnt[w.id] = 0; pcs[w.id] = 0; });
-  for (const j of pJobs) for (const w of WORKS) if (j.works[w.id]) { cnt[w.id]++; pcs[w.id] += w.qty ? qtyOf(j, w.id) : 1; }
+  W().forEach(w => { cnt[w.id] = 0; pcs[w.id] = 0; });
+  for (const j of pJobs) for (const w of W()) if (j.works[w.id]) { cnt[w.id]++; pcs[w.id] += w.qty ? qtyOf(j, w.id) : 1; }
   $('periodBox').innerHTML =
     `<div class="prow"><span>Заявок</span><b>${pJobs.length}</b></div>` +
-    WORKS.filter(w => cnt[w.id]).map(w =>
+    W().filter(w => cnt[w.id]).map(w =>
       `<div class="prow"><span>${esc(w.name)}</span><b>${cnt[w.id]}${pcs[w.id] !== cnt[w.id] ? ` (${pcs[w.id]} шт)` : ''}</b></div>`).join('') +
     MATS.map(m => `<div class="prow"><span>${esc(m.short)} потрачено</span><b>${fmt(pSpent[m.id])} ${m.unit}</b></div>`).join('');
 
@@ -660,7 +728,7 @@ function bindChecks(key, rerender) {
 }
 function jobItem(j, showDate) {
   return `<div class="item">
-    <div class="head"><span class="acc">${esc(j.acc)}</span><span class="who who-${j.who || 'both'}">${esc(whoName(j.who || 'both'))}</span><span class="time">${showDate ? dateShort(j.ts) + ' ' : ''}${timeStr(j.ts)}</span></div>
+    <div class="head"><span class="acc">${isKalym(j) ? `<span class="kalym-tag">Калым · ${money(jobPrice(j))}</span>` : esc(j.acc)}</span><span class="who who-${j.who || 'both'}">${esc(whoName(j.who || 'both'))}</span><span class="time">${showDate ? dateShort(j.ts) + ' ' : ''}${timeStr(j.ts)}</span></div>
     <div class="txt">${esc(jobText(j))}</div>
     <div class="btns">
       <button class="link" data-copy="${j.id}">Копировать</button>
@@ -694,7 +762,8 @@ function renderHist() {
   html += `<label class="dist-row"><span>Район работы</span><select id="histDist"></select></label>`;
   if (S.plan[histDay]) html += `<div class="plan-note">План на этот день: ${esc(planLine(histDay))}</div>`;
   if (js.length) {
-    html += `<button class="btn primary full" id="btnDayReport" style="margin:0 0 10px">Скопировать отчёт за ${isT ? 'сегодня' : isY ? 'вчера' : 'день'} (${js.length})</button>`;
+    const nRep = js.filter(j => !isKalym(j)).length;
+    if (nRep) html += `<button class="btn primary full" id="btnDayReport" style="margin:0 0 10px">Скопировать отчёт за ${isT ? 'сегодня' : isY ? 'вчера' : 'день'} (${nRep})</button>`;
     if (sum) html += `<div class="day-sum">Расход за день: ${esc(sum)}</div>`;
     html += js.map(j => jobItem(j)).join('');
   } else {
@@ -832,15 +901,15 @@ function planWeekText() {
 }
 
 function dayReportText(key) {
-  const js = jobsOfDay(key);
+  const js = jobsOfDay(key).filter(j => !isKalym(j)); // калым в отчёт не идёт
   const lines = [keyShort(key)];
   const dist = districtOf(key);
   if (dist) lines.push(dist);
   return lines.concat(js.map(jobText)).join('\n');
 }
 function dayReport(key) {
-  const n = jobsOfDay(key).length;
-  if (!n) return toast('В этот день заявок нет');
+  const n = jobsOfDay(key).filter(j => !isKalym(j)).length;
+  if (!n) return toast('В этот день заявок по лицевым нет');
   const noDist = !districtOf(key);
   copy(dayReportText(key)).then(ok => toast(ok ? `Отчёт скопирован (${n})${noDist ? ' · район не выбран' : ''}` : 'Не удалось скопировать'));
 }
@@ -878,7 +947,7 @@ function renderEarn() {
   const today = tjobs.reduce((a, j) => a + jobPrice(j), 0);
   const isCur = earnMonth === monthKey(Date.now());
   const days = [...new Set(mjobs.map(j => dayKey(j.ts)))].sort().reverse();
-  const noPrices = WORKS.every(w => !num(S.settings.price[w.id]));
+  const noPrices = W().every(w => !num(S.settings.price[w.id]));
 
   let html = `<div class="daynav">
       <button class="dn-arrow" id="mPrev">‹</button>
@@ -913,7 +982,7 @@ function renderEarn() {
 function priceSheet(id) {
   const j = S.jobs.find(x => x.id === id); if (!j) return;
   const auto = autoPrice(j), manual = j.price != null && j.price !== '';
-  const parts = WORKS.filter(w => j.works[w.id]).map(w => {
+  const parts = W().filter(w => j.works[w.id]).map(w => {
     const q = w.qty ? qtyOf(j, w.id) : 1, p = num(S.settings.price[w.id]);
     return `<div class="prow"><span>${esc(w.name)}${q > 1 ? ' × ' + q : ''}</span><b>${money(p * q)}</b></div>`;
   }).join('');
@@ -965,7 +1034,7 @@ function buildMonthXlsx(mk) {
     for (const j of jobsOfDay(d)) {
       const p = jobPrice(j); total += p;
       if (!first) first = r; last = r;
-      rows.push([r++, [{ c: 'A', t: 'n', v: p, s: 2 }, { c: 'B', t: 's', v: (j.acc || '').trim(), s: 2 }, { c: 'C', t: 's', v: jobText(Object.assign({}, j, { acc: '' })), s: 2 }]]);
+      rows.push([r++, [{ c: 'A', t: 'n', v: p, s: 2 }, { c: 'B', t: 's', v: isKalym(j) ? 'калым' : (j.acc || '').trim(), s: 2 }, { c: 'C', t: 's', v: jobText(Object.assign({}, j, { acc: '' })), s: 2 }]]);
     }
     r += 2;
   }
@@ -1022,12 +1091,20 @@ function exportMonth() {
 /* ---------- настройки ---------- */
 function settingsSheet() {
   const t = S.settings.tpl;
-  const rows = [...WORKS.map(w => [w.id, w.name]), ...MATS.map(m => [m.id, m.name])];
+  const rows = MATS.map(m => [m.id, m.name]);
+  const workCard = w => `<div class="wcard"${w.custom ? ' data-custom="' + w.id + '"' : ''} data-wid="${w.id}">
+      <div class="wc-top"><label class="wc-def"><input type="checkbox" data-def="${w.id}" ${S.settings.defWorks.includes(w.id) ? 'checked' : ''}><span>по умолч.</span></label>
+        ${w.custom ? `<input class="wc-name" data-cname value="${esc(w.name)}" placeholder="Название" autocomplete="off"><button type="button" class="dx" data-cdel aria-label="Удалить">✕</button>` : `<b>${esc(w.name)}</b>`}</div>
+      <div class="wc-row"><input data-tpl="${w.id}" value="${esc(t[w.id] || '')}" placeholder="как в отчёте" autocomplete="off">
+        <input class="wc-price" data-price="${w.id}" inputmode="numeric" value="${fmt(num(S.settings.price[w.id]))}"><span class="rub">₽${w.qty ? '/шт' : ''}</span></div>
+      ${w.custom ? `<label class="wc-qty"><input type="checkbox" data-cqty ${w.qty ? 'checked' : ''}> с количеством (− 1 +)</label>` : ''}
+    </div>`;
   const distRow = v => `<div class="drow"><input data-dist value="${esc(v)}" autocomplete="off" placeholder="Название района"><button type="button" class="dx" aria-label="Удалить">✕</button></div>`;
   openSheet(`<h2>Настройки</h2>
-    <div class="group-title">Цены услуг, ₽</div>
-    <p class="hint">Из них считается стоимость заявки во вкладке «Заработок». Для услуг с количеством — цена за штуку. В отчёт за день цены не попадают.</p>
-    ${WORKS.map(w => `<div class="tpl"><span>${esc(w.name)}${w.qty ? ' <small>за шт</small>' : ''}</span><input data-price="${w.id}" inputmode="numeric" value="${fmt(num(S.settings.price[w.id]))}"></div>`).join('')}
+    <div class="group-title">Работы</div>
+    <p class="hint">«По умолч.» — галочка стоит сразу в новой заявке. Текст — как пишется в отчёте. Цена — для «Заработка» (в отчёт не попадает).</p>
+    <div id="workCards">${W().map(workCard).join('')}</div>
+    <button class="btn full" id="sAddWork">＋ Добавить свою работу</button>
 
     <div class="group-title">Работники</div>
     <div class="tpl"><span>Первый</span><input data-worker="0" value="${esc(S.settings.workers[0])}" autocomplete="off"></div>
@@ -1037,7 +1114,7 @@ function settingsSheet() {
     <div id="distList">${S.settings.districts.map(distRow).join('')}</div>
     <button class="btn full" id="sAddDist" style="margin-top:4px">＋ Добавить район</button>
 
-    <div class="group-title">Как пишется в тексте</div>
+    <div class="group-title">Как пишется материал</div>
     <p class="hint">{n} — число. {адвак,адвака,адваков} — слово подстроится под число. Если количество больше 1, к услуге добавится «2шт».</p>
     ${rows.map(([id, name]) => `<div class="tpl"><span>${esc(name)}</span><input data-tpl="${id}" value="${esc(t[id])}"></div>`).join('')}
     <button class="link center" id="sReset">Вернуть текст по умолчанию</button>
@@ -1052,18 +1129,32 @@ function settingsSheet() {
     <button class="btn" id="sImport">Восстановить</button></div>
     <button class="link center red" id="sWipe">Удалить все данные</button>
     <p class="hint" style="text-align:center;margin-top:14px">Ачоты ${APP_VERSION} · Заявок: ${S.jobs.length} · Получений: ${S.receipts.length}</p>`, b => {
+    $('workCards').onclick = e => { const x = e.target.closest('[data-cdel]'); if (x) x.closest('.wcard').remove(); };
+    $('sAddWork').onclick = () => {
+      $('workCards').insertAdjacentHTML('beforeend', workCard({ id: 'c_' + uid(), name: '', qty: false, custom: true }));
+      const c = $('workCards').lastElementChild; c.querySelector('.wc-name').focus();
+    };
     $('distList').onclick = e => { const x = e.target.closest('.dx'); if (x) x.parentElement.remove(); };
     $('sAddDist').onclick = () => { $('distList').insertAdjacentHTML('beforeend', distRow('')); const ins = $('distList').querySelectorAll('input'); ins[ins.length - 1].focus(); };
     $('sSave').onclick = () => {
-      b.querySelectorAll('[data-tpl]').forEach(i => (S.settings.tpl[i.dataset.tpl] = i.value.trim() || DEFAULT_SETTINGS.tpl[i.dataset.tpl]));
+      const custom = [];
+      b.querySelectorAll('[data-custom]').forEach(c => {
+        const name = c.querySelector('[data-cname]').value.trim();
+        if (!name) { c.remove(); return; }
+        custom.push({ id: c.dataset.custom, name, qty: c.querySelector('[data-cqty]').checked });
+        const ti = c.querySelector('[data-tpl]'); if (!ti.value.trim()) ti.value = name.toLowerCase();
+      });
+      S.settings.custom = custom;
+      S.settings.defWorks = [...b.querySelectorAll('[data-def]')].filter(i => i.checked).map(i => i.dataset.def);
+      b.querySelectorAll('[data-tpl]').forEach(i => (S.settings.tpl[i.dataset.tpl] = i.value.trim() || DEFAULT_SETTINGS.tpl[i.dataset.tpl] || ''));
       b.querySelectorAll('[data-price]').forEach(i => (S.settings.price[i.dataset.price] = num(i.value)));
       b.querySelectorAll('[data-low]').forEach(i => (S.settings.low[i.dataset.low] = num(i.value)));
       const ds = []; b.querySelectorAll('[data-dist]').forEach(i => { const v = i.value.trim(); if (v && !ds.includes(v)) ds.push(v); });
       S.settings.districts = ds;
       b.querySelectorAll('[data-worker]').forEach(i => (S.settings.workers[+i.dataset.worker] = i.value.trim() || ['Тима', 'Женя'][+i.dataset.worker]));
-      save(); closeSheet(); syncHeader(); renderAll(); toast('Настройки сохранены');
+      save(); closeSheet(); renderWorksList(); syncHeader(); renderAll(); toast('Настройки сохранены');
     };
-    $('sReset').onclick = () => b.querySelectorAll('[data-tpl]').forEach(i => (i.value = DEFAULT_SETTINGS.tpl[i.dataset.tpl]));
+    $('sReset').onclick = () => b.querySelectorAll('[data-tpl]').forEach(i => { if (DEFAULT_SETTINGS.tpl[i.dataset.tpl]) i.value = DEFAULT_SETTINGS.tpl[i.dataset.tpl]; });
     $('sExport').onclick = () => {
       const d = new Date();
       share(JSON.stringify(S), `Ачоты — копия ${pad(d.getDate())}.${pad(d.getMonth() + 1)}.${d.getFullYear()}`);
@@ -1153,6 +1244,7 @@ function init() {
     if (t.id === 'dayPick') return calendarSheet(histDay, 'Выберите день', k => { histDay = k; renderHist(); });
     if (t.classList.contains('dn-arrow')) { if (d.day) { histDay = d.day; renderHist(); } return; }
     if (d.copy) { const j = S.jobs.find(x => x.id === d.copy); toast((await copy(jobText(j))) ? 'Скопировано' : 'Не удалось скопировать'); }
+    if (d.edit && isKalym(S.jobs.find(x => x.id === d.edit))) return kalymSheet(d.edit);
     if (d.edit) {
       const j = S.jobs.find(x => x.id === d.edit);
       editId = j.id;
@@ -1181,7 +1273,7 @@ function init() {
     if (t.id === 'mPrev') { earnMonth = shiftMonth(earnMonth, -1); renderEarn(); }
     else if (t.id === 'mNext') { earnMonth = shiftMonth(earnMonth, 1); renderEarn(); }
     else if (t.id === 'btnXlsx') exportMonth();
-    else if (t.dataset.price) priceSheet(t.dataset.price);
+    else if (t.dataset.price) { const j = S.jobs.find(x => x.id === t.dataset.price); if (j && isKalym(j)) kalymSheet(j.id); else priceSheet(t.dataset.price); }
   };
   document.addEventListener('keydown', e => { if (e.key === 'Escape') closeSheet(); });
   // клавиатура открыта: прячем нижнее меню и держим поле на виду

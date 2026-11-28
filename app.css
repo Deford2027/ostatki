@@ -355,3 +355,27 @@ input[type=range]::-moz-range-thumb{width:26px;height:26px;border-radius:50%;bac
 .ch-date{flex:1;min-width:0;padding:10px}
 .ch-view b{color:var(--text);font-weight:600}
 #chXlsx{margin-top:8px}
+
+/* вставка лицевого */
+.acc-row{display:flex;gap:8px}
+.acc-row #acc{flex:1;min-width:0}
+.btn.paste{flex:none;display:flex;align-items:center;gap:6px;padding:0 14px;color:var(--accent)}
+/* настройки: работы */
+.wcard{background:var(--card);border:1.5px solid var(--line);border-radius:12px;padding:10px;margin-bottom:8px;display:flex;flex-direction:column;gap:8px}
+.wc-top{display:flex;align-items:center;gap:10px}
+.wc-top b{flex:1}
+.wc-name{flex:1;min-width:0}
+.wc-def{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--muted);flex:none}
+.wc-def input,.wc-qty input{width:20px;height:20px;accent-color:var(--accent)}
+.wc-row{display:flex;gap:6px;align-items:center}
+.wc-row [data-tpl]{flex:1;min-width:0}
+.wc-price{width:90px;flex:none;text-align:right}
+.rub{color:var(--muted);font-size:13px;flex:none;min-width:34px}
+.wc-qty{display:flex;align-items:center;gap:8px;font-size:14px}
+
+/* калым */
+.kalym-link{display:block;margin:22px auto 0;background:none;border:0;padding:12px 16px;color:var(--muted);opacity:.55;font-weight:600;font-size:15px}
+.kalym-link:active{opacity:1}
+.kalym-tag{font-size:15px;color:#7c3aed}
+#kWho{margin-top:0}
+.sheet #kText{font-family:inherit;font-size:16px;min-height:90px}
