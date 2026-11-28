@@ -2,6 +2,13 @@ package ru.ostatki.app;
 
 import android.app.Activity;
 import android.content.ClipData;
+import android.content.ContentValues;
+import android.net.Uri;
+import android.os.Build;
+import android.os.Environment;
+import android.provider.MediaStore;
+import android.util.Base64;
+import java.io.OutputStream;
 import android.content.ClipboardManager;
 import android.content.Context;
 import android.content.Intent;
@@ -59,6 +66,32 @@ public class MainActivity extends Activity {
     }
 
     class Bridge {
+        @JavascriptInterface
+        public String saveFile(String name, String b64, String mime) {
+            if (Build.VERSION.SDK_INT < 29) return "old";
+            try {
+                byte[] data = Base64.decode(b64, Base64.DEFAULT);
+                ContentValues v = new ContentValues();
+                v.put(MediaStore.MediaColumns.DISPLAY_NAME, name);
+                v.put(MediaStore.MediaColumns.MIME_TYPE, mime);
+                v.put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS);
+                Uri uri = getContentResolver().insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, v);
+                if (uri == null) return "нет доступа к Загрузкам";
+                try (OutputStream o = getContentResolver().openOutputStream(uri)) { o.write(data); }
+                runOnUiThread(() -> {
+                    Intent i = new Intent(Intent.ACTION_SEND);
+                    i.setType(mime);
+                    i.putExtra(Intent.EXTRA_STREAM, uri);
+                    i.setClipData(ClipData.newRawUri(name, uri));
+                    i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                    startActivity(Intent.createChooser(i, "Открыть или отправить"));
+                });
+                return "ok";
+            } catch (Exception e) {
+                return String.valueOf(e.getMessage());
+            }
+        }
+
         @JavascriptInterface
         public void copy(String text) {
             runOnUiThread(() -> {

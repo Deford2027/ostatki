@@ -174,3 +174,68 @@ input[type=range]::-moz-range-thumb{width:26px;height:26px;border-radius:50%;bac
 .day-sum{font-size:13px;color:var(--muted);margin:0 2px 10px}
 .dayrow{display:flex;justify-content:space-between;width:100%;padding:14px;margin-bottom:6px;border-radius:12px;border:1.5px solid var(--line);background:var(--card);text-align:left}
 .dayrow.on{border-color:var(--accent);background:var(--accent-2)}
+
+/* шапка: логотип + район */
+.top{gap:10px;justify-content:flex-start}
+.top .icon-btn{margin-left:auto}
+.logo{width:36px;height:36px;border-radius:10px;flex:none}
+.dist{display:flex;flex-direction:column;min-width:0;flex:1}
+.dist small{font-size:11px;opacity:.7;text-transform:uppercase;letter-spacing:.04em;font-weight:600}
+.dist select{appearance:none;-webkit-appearance:none;background:transparent;border:0;color:inherit;font:inherit;
+  font-size:19px;font-weight:650;padding:0 22px 0 0;max-width:100%;outline:none;
+  background-image:linear-gradient(45deg,transparent 50%,currentColor 50%),linear-gradient(135deg,currentColor 50%,transparent 50%);
+  background-position:right 8px center,right 3px center;background-size:5px 5px;background-repeat:no-repeat}
+.dist select option{color:#0f172a}
+
+/* работы списком, у части — количество */
+.works{display:flex;flex-direction:column;gap:6px}
+.wrow{display:flex;align-items:center;gap:8px;min-height:52px;padding:4px 6px 4px 4px;border-radius:12px;
+  border:1.5px solid var(--line);background:var(--card)}
+.wrow.on{border-color:var(--accent);background:var(--accent-2)}
+.wname{flex:1;display:flex;align-items:center;gap:10px;min-height:44px;padding:0 8px;background:none;border:0;text-align:left;font-weight:550}
+.wname .box{flex:none;width:22px;height:22px;border-radius:6px;border:2px solid var(--muted);display:grid;place-items:center;font-size:14px;color:#fff}
+.wrow.on .box{background:var(--accent);border-color:var(--accent)}
+.wrow.on .box::after{content:"✓"}
+.wqty{display:flex;align-items:center;gap:4px;flex:none}
+.wqty button{width:40px;height:40px;border-radius:10px;border:1.5px solid var(--line);background:var(--chip);font-size:21px;line-height:1}
+.wqty button:active{background:var(--accent-2)}
+.wqty b{min-width:26px;text-align:center;font-size:18px}
+.wrow:not(.on) .wqty b{color:var(--muted)}
+.job-price{text-align:right;font-weight:650;color:var(--muted);margin-top:6px;min-height:20px}
+
+/* район в истории */
+.dist-row{display:flex;align-items:center;justify-content:space-between;gap:10px;background:var(--card);border:1.5px solid var(--line);
+  border-radius:12px;padding:6px 6px 6px 12px;margin-bottom:10px}
+.dist-row span{color:var(--muted);font-size:14px;font-weight:600}
+.dist-row select{flex:1;max-width:60%;border:0;background:var(--chip);border-radius:9px;padding:10px;font:inherit;font-weight:650;color:var(--text)}
+.dayrow span small{display:block;color:var(--muted);font-size:13px}
+
+/* заработок */
+.dn-title.static{justify-content:center}
+.earn-cards{display:grid;grid-template-columns:1.3fr 1fr;gap:8px;margin-bottom:10px}
+.ecard{background:var(--card);border:1.5px solid var(--line);border-radius:var(--r);padding:12px;display:flex;flex-direction:column}
+.ecard span{font-size:13px;color:var(--muted);font-weight:600}
+.ecard b{font-size:24px;font-weight:800;margin-top:4px;white-space:nowrap}
+.ecard small{color:var(--muted);font-size:13px}
+.ecard.main{background:var(--accent);border-color:var(--accent);color:#fff}
+.ecard.main span{color:rgba(255,255,255,.8)}
+.ecard.main b{font-size:28px}
+.note{background:#fef3c7;color:#78350f;border-radius:12px;padding:10px 12px;margin-bottom:10px;font-size:14px}
+.btn:disabled{opacity:.5}
+.day-head .sum{flex:none}
+.day-head .cnt{display:inline;color:var(--muted);font-weight:500}
+.elist{background:var(--card);border:1.5px solid var(--line);border-radius:var(--r);overflow:hidden}
+.erow{display:flex;gap:10px;align-items:flex-start;width:100%;text-align:left;background:none;border:0;border-bottom:1px solid var(--line);padding:10px 12px}
+.erow:last-child{border-bottom:0}
+.erow:active{background:var(--accent-2)}
+.etxt{flex:1;font-size:14px;word-break:break-word}
+.eprice{flex:none;font-weight:700;white-space:nowrap}
+.eprice.manual{color:var(--warn)}
+.center-hint{text-align:center;margin-top:12px}
+
+/* настройки: районы */
+.drow{display:flex;gap:6px;margin-bottom:6px}
+.drow input{flex:1}
+.dx{flex:none;width:46px;border-radius:12px;border:1.5px solid var(--line);background:var(--card);color:var(--bad);font-size:16px}
+.tpl small{color:var(--muted)}
+.bottom button{font-size:11px}

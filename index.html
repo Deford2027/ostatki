@@ -4,14 +4,20 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content">
 <meta name="theme-color" content="#0f172a">
-<title>Остатки материала</title>
+<title>Ачоты</title>
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="icon" href="icons/icon-192.png">
+<link rel="icon" href="icons/favicon-32.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
 <link rel="stylesheet" href="app.css">
 </head>
 <body>
 <header class="top">
-  <h1 id="title">Новая заявка</h1>
+  <img class="logo" src="icons/icon-192.png" alt="">
+  <h1 id="title" hidden>Склад</h1>
+  <label class="dist" id="distBox">
+    <small>Район работы</small>
+    <select id="district" aria-label="Район работы"></select>
+  </label>
   <button class="icon-btn" id="btnSettings" aria-label="Настройки">⚙</button>
 </header>
 
@@ -30,16 +36,8 @@
     </label>
 
     <div class="group-title">Работы</div>
-    <div class="chips" id="works"></div>
+    <div class="works" id="works"></div>
 
-    <div class="sub" id="camBox" hidden>
-      <span>Камер подвешено</span>
-      <div class="stepper" data-target="camQty">
-        <button type="button" data-d="-1">−</button>
-        <input id="camQty" inputmode="numeric" value="1">
-        <button type="button" data-d="1">+</button>
-      </div>
-    </div>
     <label class="field sub-field" id="dopBox" hidden>
       <span>Что за доп работы (по желанию)</span>
       <input id="dopText" autocomplete="off" placeholder="например, перенос роутера">
@@ -50,6 +48,7 @@
 
     <div class="group-title">Так будет в отчёте</div>
     <div class="preview" id="preview"></div>
+    <div class="job-price" id="jobPrice"></div>
 
     <button class="btn primary full big" id="btnSave">Сохранить в отчёт</button>
     <button class="link center" id="btnClear">Очистить форму</button>
@@ -72,6 +71,11 @@
     <div id="receiptList"></div>
   </section>
 
+  <!-- ЗАРАБОТОК -->
+  <section id="tab-earn" class="tab" hidden>
+    <div id="earnBox"></div>
+  </section>
+
   <!-- ИСТОРИЯ -->
   <section id="tab-hist" class="tab" hidden>
     <input class="search" id="search" inputmode="numeric" placeholder="Поиск по лицевому счёту">
@@ -83,6 +87,7 @@
   <button data-tab="job" class="on"><i>✎</i>Заявка</button>
   <button data-tab="stock"><i>▦</i>Склад</button>
   <button data-tab="hist"><i>☰</i>История</button>
+  <button data-tab="earn"><i>₽</i>Заработок</button>
 </nav>
 
 <!-- шторка -->

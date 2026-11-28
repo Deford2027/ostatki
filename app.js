@@ -1,55 +1,61 @@
 'use strict';
-const APP_VERSION = '1.3';
+const APP_VERSION = '1.4';
 window.addEventListener('error', e => {
   const t = document.getElementById('toast');
   if (t) { t.textContent = 'Ошибка: ' + (e.message || e); t.hidden = false; }
 });
-/* Остатки материала — учёт расхода по заявкам. Данные только на телефоне (localStorage). */
+/* Ачоты — заявки, остатки материала и заработок. Данные только на телефоне (localStorage). */
 
 const KEY = 'ostatki.v1';
 const DRAFT = 'ostatki.draft';
 
-const WORKS = [ // порядок на экране
+const WORKS = [ // порядок на экране; qty — можно указать количество
   { id: 'inet',   name: 'Ввод интернет' },
   { id: 'ott',    name: 'ОТТ ТВ' },
-  { id: 'tv',     name: 'ТВ' },
-  { id: 'atv',    name: 'Андроид ТВ' },
-  { id: 'cam',    name: 'Камера подвес' },
-  { id: 'sim',    name: 'Доставка сим' },
-  { id: 'camdel', name: 'Доставка камеры' },
+  { id: 'tv',     name: 'ТВ',              qty: true },
+  { id: 'atv',    name: 'Андроид ТВ',      qty: true },
+  { id: 'cam',    name: 'Камера подвес',   qty: true },
+  { id: 'sim',    name: 'Доставка сим',    qty: true },
+  { id: 'camdel', name: 'Доставка камеры', qty: true },
   { id: 'dop',    name: 'Доп работы' },
 ];
-// порядок в тексте (как в примере: ввод инет отт тв доставка сим камера подвес 2шт)
-const TEXT_ORDER = ['inet', 'ott', 'tv', 'atv', 'sim', 'camdel', 'cam', 'dop'];
+// порядок в тексте, как в отчётах: ввод инет Отт ТВ андроид мини ТВ доставка сим камера подвес
+const TEXT_ORDER = ['inet', 'ott', 'atv', 'tv', 'sim', 'camdel', 'cam', 'dop'];
 
 const MATS = [
-  // slide: ползунок (0 = не тратил, дальше от min до max); even: только чётные
-  { id: 'opt',    name: 'Оптический кабель', short: 'Оптика',         unit: 'м',  slide: { min: 20, max: 300, step: 5 } },
-  { id: 'adv',    name: 'Адваки',            short: 'Адваки',         unit: 'шт', even: true },
-  { id: 'utpOut', name: 'Уличная витая пара', short: 'Уличная UTP',   unit: 'м',  slide: { min: 5, max: 120, step: 1 } },
-  { id: 'utpIn',  name: 'Домашняя витая пара', short: 'Домашняя UTP', unit: 'м',  slide: { min: 5, max: 50, step: 1 } },
+  // slide: ползунок (0 = не тратил, дальше от min до max с шагом 1); even: только чётные
+  { id: 'opt',    name: 'Оптический кабель',   short: 'Оптика',       unit: 'м',  slide: { min: 20, max: 300 } },
+  { id: 'adv',    name: 'Адваки',              short: 'Адваки',       unit: 'шт', even: true },
+  { id: 'utpOut', name: 'Уличная витая пара',  short: 'Уличная UTP',  unit: 'м',  slide: { min: 5, max: 120 } },
+  { id: 'utpIn',  name: 'Домашняя витая пара', short: 'Домашняя UTP', unit: 'м',  slide: { min: 5, max: 50 } },
 ];
 
 const DEFAULT_SETTINGS = {
   tpl: {
-    inet: 'ввод инет', ott: 'отт тв', tv: 'тв', atv: 'андроид тв',
-    cam: 'камера подвес {n}шт', sim: 'доставка сим', camdel: 'доставка камеры', dop: 'доп работы',
-    opt: 'оптика {n}м', adv: '{n} {адвак,адвака,адваков}', utpOut: 'ютп4 ул {n}м', utpIn: 'ютп4 {n}м',
+    inet: 'ввод инет', ott: 'Отт ТВ', tv: 'ТВ', atv: 'андроид мини',
+    cam: 'камера подвес', sim: 'доставка сим', camdel: 'доставка камеры', dop: 'доп работы',
+    opt: 'оптика {n}м', adv: '{n} {адвак,адвака,адваков}', utpOut: 'ютп4 {n}м', utpIn: 'ютп2 {n}м',
   },
+  price: { inet: 2000, ott: 0, tv: 0, atv: 0, cam: 1400, sim: 0, camdel: 0, dop: 200 },
   low: { opt: 200, adv: 10, utpOut: 50, utpIn: 50 },
+  districts: ['Тогучин', 'Черепаново', 'Березиково', 'Маслянино', 'Коурак'],
 };
+// тексты прошлых версий — обновляем на новые, если пользователь их не менял
+const OLD_TPL = { ott: 'отт тв', tv: 'тв', atv: 'андроид тв', cam: 'камера подвес {n}шт', utpOut: 'ютп4 ул {n}м', utpIn: 'ютп4 {n}м' };
 
 /* ---------- состояние ---------- */
 let S = load();
 let tab = 'job';
 let period = 'month';
 let editId = null;
-let histDay = null; // ключ дня в «Истории»
+let histDay = null;   // день в «Истории»
+let earnMonth = null; // 'ГГГГ-ММ' в «Заработке»
 let form = emptyForm();
 
 function emptyForm() {
-  return { acc: '', works: {}, camQty: 1, dopText: '', mat: { opt: '', adv: '', utpOut: '', utpIn: '' } };
+  return { acc: '', works: {}, qty: {}, dopText: '', mat: { opt: '', adv: '', utpOut: '', utpIn: '' } };
 }
+const clone = o => JSON.parse(JSON.stringify(o));
 function load() {
   let s = null;
   try { s = JSON.parse(localStorage.getItem(KEY)); } catch (e) {}
@@ -57,9 +63,20 @@ function load() {
   s.v = 1;
   s.jobs = Array.isArray(s.jobs) ? s.jobs : [];
   s.receipts = Array.isArray(s.receipts) ? s.receipts : [];
+  s.dayDistrict = s.dayDistrict || {};
   s.settings = s.settings || {};
-  s.settings.tpl = Object.assign({}, DEFAULT_SETTINGS.tpl, s.settings.tpl);
-  s.settings.low = Object.assign({}, DEFAULT_SETTINGS.low, s.settings.low);
+  const st = s.settings;
+  if (st.tpl && !st.tplV2) for (const k in OLD_TPL) if (st.tpl[k] === OLD_TPL[k]) delete st.tpl[k];
+  st.tplV2 = true;
+  st.tpl = Object.assign({}, DEFAULT_SETTINGS.tpl, st.tpl);
+  st.price = Object.assign({}, DEFAULT_SETTINGS.price, st.price);
+  st.low = Object.assign({}, DEFAULT_SETTINGS.low, st.low);
+  if (!Array.isArray(st.districts)) st.districts = DEFAULT_SETTINGS.districts.slice();
+  for (const j of s.jobs) {
+    if (!j.qty) j.qty = {};
+    if (j.camQty && !j.qty.cam) j.qty.cam = j.camQty;
+    delete j.camQty;
+  }
   return s;
 }
 function save() {
@@ -71,7 +88,13 @@ function saveDraft() {
 function loadDraft() {
   try {
     const d = JSON.parse(localStorage.getItem(DRAFT));
-    if (d && d.form) { form = Object.assign(emptyForm(), d.form); editId = d.editId || null; }
+    if (d && d.form) {
+      form = Object.assign(emptyForm(), d.form);
+      if (!form.qty) form.qty = {};
+      if (form.camQty && form.works.cam && !form.qty.cam) form.qty.cam = num(form.camQty);
+      delete form.camQty;
+      editId = d.editId || null;
+    }
     if (editId && !S.jobs.some(j => j.id === editId)) editId = null;
   } catch (e) {}
 }
@@ -81,6 +104,7 @@ const $ = id => document.getElementById(id);
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 const num = v => { const n = parseFloat(String(v == null ? '' : v).replace(',', '.').replace(/\s/g, '')); return isFinite(n) ? n : 0; };
 const fmt = n => { n = Math.round(n * 100) / 100; return String(n).replace('.', ','); };
+const money = n => Math.round(n).toString().replace(/\B(?=(\d{3})+(?!\d))/g, ' ') + ' ₽';
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const plural = (n, a, b, c) => {
   const k = Math.abs(n), m10 = k % 10, m100 = k % 100;
@@ -96,33 +120,52 @@ function fill(tpl, n) {
 }
 const pad = n => String(n).padStart(2, '0');
 const dayKey = ts => { const d = new Date(ts); return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); };
+const todayKey = () => dayKey(Date.now());
 const timeStr = ts => { const d = new Date(ts); return pad(d.getHours()) + ':' + pad(d.getMinutes()); };
 const MONTHS = ['января','февраля','марта','апреля','мая','июня','июля','августа','сентября','октября','ноября','декабря'];
+const MONTHS_N = ['январь','февраль','март','апрель','май','июнь','июль','август','сентябрь','октябрь','ноябрь','декабрь'];
+const WD = ['вс','пн','вт','ср','чт','пт','сб'];
 function dayTitle(key) {
-  const today = dayKey(Date.now()), y = dayKey(Date.now() - 864e5);
-  if (key === today) return 'Сегодня';
-  if (key === y) return 'Вчера';
+  if (key === todayKey()) return 'Сегодня';
+  if (key === dayKey(Date.now() - 864e5)) return 'Вчера';
   const [Y, M, D] = key.split('-').map(Number);
   return D + ' ' + MONTHS[M - 1] + (Y !== new Date().getFullYear() ? ' ' + Y : '');
 }
+function dateLong(key) {
+  const [Y, M, D] = key.split('-').map(Number);
+  return `${D} ${MONTHS[M - 1]}${Y !== new Date().getFullYear() ? ' ' + Y : ''}, ${WD[new Date(Y, M - 1, D).getDay()]}`;
+}
 const dateShort = ts => { const d = new Date(ts); return pad(d.getDate()) + '.' + pad(d.getMonth() + 1); };
+const keyShort = key => key.slice(8, 10) + '.' + key.slice(5, 7);
 
 /* ---------- расчёты ---------- */
+const qtyOf = (j, id) => Math.max(1, num((j.qty || {})[id]) || 1);
+function workText(j, id) {
+  const t = S.settings.tpl;
+  if (id === 'dop') return (t.dop + (j.dopText ? ' ' + j.dopText.trim() : '')).trim();
+  const q = qtyOf(j, id);
+  let s = t[id] || '';
+  if (/\{n\}/.test(s)) s = fill(s, q);
+  else if (q > 1) s += ' ' + q + 'шт';
+  return s;
+}
 function jobText(j) {
   const t = S.settings.tpl, parts = [];
   if (j.acc) parts.push(j.acc.trim());
-  for (const id of TEXT_ORDER) {
-    if (!j.works[id]) continue;
-    if (id === 'cam') parts.push(fill(t.cam, Math.max(1, num(j.camQty))));
-    else if (id === 'dop') parts.push((t.dop + (j.dopText ? ' ' + j.dopText.trim() : '')).trim());
-    else parts.push(t[id]);
-  }
+  for (const id of TEXT_ORDER) if (j.works[id]) parts.push(workText(j, id));
   for (const m of MATS) {
     const n = num(j.mat[m.id]);
     if (n > 0) parts.push(fill(t[m.id], n));
   }
   return parts.filter(Boolean).join(' ').replace(/\s+/g, ' ');
 }
+function autoPrice(j) {
+  let s = 0;
+  for (const w of WORKS) if (j.works[w.id]) s += num(S.settings.price[w.id]) * (w.qty ? qtyOf(j, w.id) : 1);
+  return s;
+}
+const jobPrice = j => (j.price != null && j.price !== '') ? num(j.price) : autoPrice(j);
+
 function sumMat(list) {
   const r = { opt: 0, adv: 0, utpOut: 0, utpIn: 0 };
   for (const x of list) for (const m of MATS) r[m.id] += num(x.mat[m.id]);
@@ -150,8 +193,53 @@ function levelAfterLastTake(mid) {
   const spent = S.jobs.filter(j => j.ts <= t).reduce((a, j) => a + num(j.mat[mid]), 0);
   return got - spent;
 }
+const jobsOfDay = key => S.jobs.filter(j => dayKey(j.ts) === key).sort((a, b) => a.ts - b.ts);
+const jobDays = () => [...new Set(S.jobs.map(j => dayKey(j.ts)))].sort();
 
-/* ---------- копирование / шаринг ---------- */
+/* ---------- район работы ---------- */
+function districtOf(key) {
+  if (S.dayDistrict[key]) return S.dayDistrict[key];
+  return key === todayKey() ? (S.lastDistrict || '') : '';
+}
+function setDistrict(key, v) {
+  if (v) S.dayDistrict[key] = v; else delete S.dayDistrict[key];
+  if (key === todayKey()) S.lastDistrict = v;
+  save();
+}
+function districtOptions(cur) {
+  const list = S.settings.districts.slice();
+  if (cur && !list.includes(cur)) list.push(cur);
+  return `<option value="">— выберите —</option>` +
+    list.map(d => `<option value="${esc(d)}"${d === cur ? ' selected' : ''}>${esc(d)}</option>`).join('') +
+    `<option value="__add">＋ Добавить район…</option>`;
+}
+function bindDistrictSelect(sel, key, after) {
+  sel.innerHTML = districtOptions(districtOf(key));
+  sel.onchange = () => {
+    if (sel.value === '__add') {
+      addDistrictSheet(name => { setDistrict(key, name); after && after(); }, () => (sel.innerHTML = districtOptions(districtOf(key))));
+      return;
+    }
+    setDistrict(key, sel.value);
+    after && after();
+  };
+}
+function addDistrictSheet(onAdd, onCancel) {
+  openSheet(`<h2>Новый район</h2><p class="hint">Добавится в список. Изменить список можно в ⚙ Настройках.</p>
+    <label class="field"><input id="newDist" autocomplete="off" placeholder="Например, Тогучин"></label>
+    <div class="actions"><button class="btn ghost" id="ndCancel">Отмена</button><button class="btn primary" id="ndOk">Добавить</button></div>`, () => {
+    $('ndCancel').onclick = () => { closeSheet(); onCancel && onCancel(); };
+    $('ndOk').onclick = () => {
+      const v = $('newDist').value.trim();
+      if (!v) return toast('Введите название');
+      if (!S.settings.districts.includes(v)) S.settings.districts.push(v);
+      save(); closeSheet(); onAdd(v);
+    };
+    setTimeout(() => $('newDist').focus(), 100);
+  });
+}
+
+/* ---------- копирование / шаринг / файлы ---------- */
 async function copy(text) {
   try {
     if (window.AndroidBridge && AndroidBridge.copy) { AndroidBridge.copy(text); return true; }
@@ -169,17 +257,42 @@ async function share(text, title) {
   if (navigator.share) { try { await navigator.share({ title, text }); return; } catch (e) { return; } }
   if (await copy(text)) toast('Скопировано');
 }
+function b64(bytes) {
+  let s = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+  return btoa(s);
+}
+async function saveFile(name, bytes, mime) {
+  if (window.AndroidBridge && AndroidBridge.saveFile) {
+    const r = AndroidBridge.saveFile(name, b64(bytes), mime);
+    if (r === 'ok') toast('Файл сохранён в «Загрузки»');
+    else if (r === 'old') toast('Нужен Android 10 или новее');
+    else toast('Не удалось сохранить: ' + r);
+    return;
+  }
+  const blob = new Blob([bytes], { type: mime });
+  try {
+    const file = new File([blob], name, { type: mime });
+    if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], title: name }); return; }
+  } catch (e) { if (e && e.name === 'AbortError') return; }
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob); a.download = name;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  toast('Файл скачан');
+}
 
 let toastT;
 function toast(msg) {
   const t = $('toast'); t.textContent = msg; t.hidden = false;
-  clearTimeout(toastT); toastT = setTimeout(() => (t.hidden = true), 2200);
+  clearTimeout(toastT); toastT = setTimeout(() => (t.hidden = true), 2400);
 }
 
 /* ---------- шторка ---------- */
 function openSheet(html, onMount) {
   $('sheetBody').innerHTML = html;
   $('sheet').hidden = false; $('sheetBg').hidden = false;
+  $('sheet').scrollTop = 0;
   if (onMount) onMount($('sheetBody'));
 }
 function closeSheet() { $('sheet').hidden = true; $('sheetBg').hidden = true; $('sheetBody').innerHTML = ''; }
@@ -193,13 +306,16 @@ function confirmSheet(title, text, okText, onOk) {
 }
 
 /* ---------- экран «Заявка» ---------- */
-const slideN = m => Math.round((m.slide.max - m.slide.min) / m.slide.step) + 1;
-const slideVal = (m, i) => i <= 0 ? 0 : m.slide.min + (i - 1) * m.slide.step;
-const slidePos = (m, v) => v <= 0 ? 0 : Math.max(1, Math.min(slideN(m), Math.round((v - m.slide.min) / m.slide.step) + 1));
+const slideN = m => m.slide.max - m.slide.min + 1;
+const slideVal = (m, i) => i <= 0 ? 0 : m.slide.min + (i - 1);
+const slidePos = (m, v) => v <= 0 ? 0 : Math.max(1, Math.min(slideN(m), Math.round(v - m.slide.min) + 1));
 
 function buildJobForm() {
-  $('works').innerHTML = WORKS.map(w =>
-    `<button type="button" class="chip" data-w="${w.id}"><span class="box"></span>${esc(w.name)}</button>`).join('');
+  $('works').innerHTML = WORKS.map(w => `
+    <div class="wrow" data-w="${w.id}">
+      <button type="button" class="wname"><span class="box"></span>${esc(w.name)}</button>
+      ${w.qty ? `<div class="wqty"><button type="button" data-q="-1" aria-label="меньше">−</button><b id="q_${w.id}">0</b><button type="button" data-q="1" aria-label="больше">+</button></div>` : ''}
+    </div>`).join('');
   $('matInputs').innerHTML = MATS.map(m => m.slide ? `
     <div class="mat">
       <div class="mat-row">
@@ -227,23 +343,27 @@ function buildJobForm() {
     </div>`).join('');
 
   $('works').onclick = e => {
-    const b = e.target.closest('.chip'); if (!b) return;
-    const id = b.dataset.w;
-    form.works[id] = !form.works[id];
-    if (!form.works[id]) delete form.works[id];
-    syncJob(); if (id === 'dop' && form.works.dop) setTimeout(() => $('dopText').focus(), 50);
+    const row = e.target.closest('.wrow'); if (!row) return;
+    const id = row.dataset.w, qb = e.target.closest('[data-q]');
+    if (qb) {
+      const d = +qb.dataset.q, cur = form.works[id] ? qtyOf(form, id) : 0, n = Math.max(0, cur + d);
+      if (n) { form.works[id] = true; form.qty[id] = n; } else { delete form.works[id]; delete form.qty[id]; }
+    } else if (e.target.closest('.wname')) {
+      if (form.works[id]) { delete form.works[id]; delete form.qty[id]; }
+      else { form.works[id] = true; if (WORKS.find(w => w.id === id).qty) form.qty[id] = 1; }
+      if (id === 'dop' && form.works.dop) setTimeout(() => $('dopText').focus(), 50);
+    } else return;
+    syncJob();
   };
   document.querySelectorAll('#tab-job .stepper').forEach(st => {
     const inp = $(st.dataset.target), step = num(st.dataset.step) || 1;
     st.querySelectorAll('button').forEach(btn => btn.onclick = () => {
-      let v = num(inp.value) + num(btn.dataset.d) * step;
-      if (inp.id === 'camQty') v = Math.max(1, v); else v = Math.max(0, v);
-      inp.value = v ? fmt(v) : (inp.id === 'camQty' ? '1' : '');
+      const v = Math.max(0, num(inp.value) + num(btn.dataset.d) * step);
+      inp.value = v ? fmt(v) : '';
       inp.dispatchEvent(new Event('input'));
     });
   });
   $('acc').oninput = () => { form.acc = $('acc').value.replace(/[^\d\s-]/g, ''); if ($('acc').value !== form.acc) $('acc').value = form.acc; syncJob(true); };
-  $('camQty').oninput = () => { form.camQty = $('camQty').value; syncJob(true); };
   $('dopText').oninput = () => { form.dopText = $('dopText').value; syncJob(true); };
   for (const m of MATS) {
     const inp = $('m_' + m.id);
@@ -274,15 +394,17 @@ function buildJobForm() {
 function syncJob(typing) {
   if (!typing) {
     $('acc').value = form.acc;
-    $('camQty').value = form.camQty || 1;
     $('dopText').value = form.dopText || '';
     for (const m of MATS) {
       $('m_' + m.id).value = form.mat[m.id] || '';
       if (m.slide) $('r_' + m.id).value = slidePos(m, num(form.mat[m.id]));
     }
   }
-  document.querySelectorAll('#works .chip').forEach(c => c.classList.toggle('on', !!form.works[c.dataset.w]));
-  $('camBox').hidden = !form.works.cam;
+  document.querySelectorAll('#works .wrow').forEach(r => {
+    const id = r.dataset.w, on = !!form.works[id];
+    r.classList.toggle('on', on);
+    const q = $('q_' + id); if (q) q.textContent = on ? qtyOf(form, id) : 0;
+  });
   $('dopBox').hidden = !form.works.dop;
 
   // остаток после этой заявки
@@ -302,15 +424,17 @@ function syncJob(typing) {
   const t = acc ? jobText(form) : '';
   $('preview').textContent = t || 'Введите лицевой счёт и отметьте работы';
   $('preview').classList.toggle('empty', !t);
+  const ed = editId && S.jobs.find(j => j.id === editId);
+  const price = ed && ed.price != null && ed.price !== '' ? num(ed.price) : autoPrice(form);
+  $('jobPrice').textContent = Object.keys(form.works).length ? 'Стоимость: ' + money(price) : '';
 
   $('editBanner').hidden = !editId;
-  if (editId) $('editAcc').textContent = (S.jobs.find(j => j.id === editId) || {}).acc || '';
+  if (editId) $('editAcc').textContent = (ed || {}).acc || '';
   $('btnSave').textContent = editId ? 'Сохранить изменения' : 'Сохранить в отчёт';
-  $('title').textContent = tab === 'job' ? (editId ? 'Изменить заявку' : 'Новая заявка') : $('title').textContent;
   saveDraft();
 }
 
-async function saveJob() {
+function saveJob() {
   const acc = form.acc.trim();
   if (!acc) { toast('Введите лицевой счёт'); $('acc').focus(); return; }
   if (!Object.keys(form.works).length && !MATS.some(m => num(form.mat[m.id]) > 0)) {
@@ -321,9 +445,10 @@ async function saveJob() {
     mat[m.id] = num(form.mat[m.id]);
     if (m.even && mat[m.id] % 2) mat[m.id] = Math.ceil(mat[m.id] / 2) * 2;
   }
+  const qty = {};
+  for (const w of WORKS) if (w.qty && form.works[w.id]) qty[w.id] = qtyOf(form, w.id);
   const data = {
-    acc, works: Object.assign({}, form.works),
-    camQty: form.works.cam ? Math.max(1, num(form.camQty)) : 0,
+    acc, works: Object.assign({}, form.works), qty,
     dopText: form.works.dop ? (form.dopText || '').trim() : '', mat,
   };
   let job;
@@ -333,11 +458,13 @@ async function saveJob() {
   } else {
     job = Object.assign({ id: uid(), ts: Date.now() }, data);
     S.jobs.push(job);
+    const k = todayKey();
+    if (!S.dayDistrict[k] && S.lastDistrict) S.dayDistrict[k] = S.lastDistrict;
   }
   save();
   const wasEdit = !!editId;
   form = emptyForm(); editId = null; syncJob();
-  toast(wasEdit ? 'Изменения сохранены' : 'Сохранено в отчёт');
+  toast(wasEdit ? 'Изменения сохранены' : 'Сохранено в отчёт' + (districtOf(todayKey()) ? '' : ' · не забудьте выбрать район'));
   if (wasEdit) { histDay = dayKey(job.ts); showTab('hist'); }
   else window.scrollTo(0, 0);
 }
@@ -363,13 +490,13 @@ function renderStock() {
     </div>`;
   }).join('');
 
-  const cnt = {}; WORKS.forEach(w => (cnt[w.id] = 0));
-  let cams = 0;
-  for (const j of pJobs) for (const w of WORKS) if (j.works[w.id]) { cnt[w.id]++; if (w.id === 'cam') cams += num(j.camQty) || 1; }
+  const cnt = {}, pcs = {};
+  WORKS.forEach(w => { cnt[w.id] = 0; pcs[w.id] = 0; });
+  for (const j of pJobs) for (const w of WORKS) if (j.works[w.id]) { cnt[w.id]++; pcs[w.id] += w.qty ? qtyOf(j, w.id) : 1; }
   $('periodBox').innerHTML =
     `<div class="prow"><span>Заявок</span><b>${pJobs.length}</b></div>` +
     WORKS.filter(w => cnt[w.id]).map(w =>
-      `<div class="prow"><span>${esc(w.name)}</span><b>${cnt[w.id]}${w.id === 'cam' && cams !== cnt.cam ? ` (${fmt(cams)} шт)` : ''}</b></div>`).join('') +
+      `<div class="prow"><span>${esc(w.name)}</span><b>${cnt[w.id]}${pcs[w.id] !== cnt[w.id] ? ` (${pcs[w.id]} шт)` : ''}</b></div>`).join('') +
     MATS.map(m => `<div class="prow"><span>${esc(m.short)} потрачено</span><b>${fmt(pSpent[m.id])} ${m.unit}</b></div>`).join('');
 
   const rs = S.receipts.slice().sort((a, b) => b.ts - a.ts);
@@ -401,7 +528,6 @@ function takeSheet() {
       S.receipts.push({ id: uid(), ts: Date.now(), type: 'take', mat, note: $('t_note').value.trim() });
       save(); closeSheet(); renderStock(); toast('Добавлено на остаток');
     };
-    setTimeout(() => $('t_opt').focus(), 100);
   });
 }
 
@@ -438,13 +564,18 @@ function jobItem(j, showDate) {
       <button class="link red" data-del="${j.id}">Удалить</button>
     </div></div>`;
 }
-function jobDays() { // дни с заявками, по возрастанию
-  return [...new Set(S.jobs.map(j => dayKey(j.ts)))].sort();
-}
-function dateLong(key) {
-  const [Y, M, D] = key.split('-').map(Number);
-  const wd = ['вс','пн','вт','ср','чт','пт','сб'][new Date(Y, M - 1, D).getDay()];
-  return `${D} ${MONTHS[M - 1]}${Y !== new Date().getFullYear() ? ' ' + Y : ''}, ${wd}`;
+function dayNav(cur, idPrefix, days, count) {
+  const today = todayKey();
+  const prev = days.filter(d => d < cur).pop();
+  let next = days.find(d => d > cur);
+  if (!next && cur < today) next = today;
+  const isT = cur === today, isY = cur === dayKey(Date.now() - 864e5);
+  return `<div class="daynav">
+      <button class="dn-arrow" data-day="${prev || ''}" ${prev ? '' : 'disabled'}>‹</button>
+      <button class="dn-title" id="${idPrefix}Pick"><b>${isT ? 'Сегодня' : isY ? 'Вчера' : esc(dateLong(cur))}</b>
+        <small>${isT || isY ? esc(dateLong(cur)) + ' · ' : ''}заявок: ${count} ▾</small></button>
+      <button class="dn-arrow" data-day="${next || ''}" ${next ? '' : 'disabled'}>›</button>
+    </div>`;
 }
 function renderHist() {
   const q = $('search').value.replace(/\D/g, '');
@@ -453,83 +584,232 @@ function renderHist() {
     $('histList').innerHTML = list.length ? list.map(j => jobItem(j, true)).join('') : '<div class="empty-note">Ничего не найдено</div>';
     return;
   }
-  const today = dayKey(Date.now());
-  if (!histDay) histDay = today;
-  const days = jobDays();
-  const prev = days.filter(d => d < histDay).pop();
-  let next = days.find(d => d > histDay);
-  if (!next && histDay < today) next = today;
-  const js = S.jobs.filter(j => dayKey(j.ts) === histDay).sort((a, b) => a.ts - b.ts);
+  if (!histDay) histDay = todayKey();
+  const js = jobsOfDay(histDay);
   const s = sumMat(js);
   const sum = MATS.filter(m => s[m.id]).map(m => `${m.short} ${fmt(s[m.id])} ${m.unit}`).join(' · ');
-  const isToday = histDay === today, isY = histDay === dayKey(Date.now() - 864e5);
-  let html = `<div class="daynav">
-      <button class="dn-arrow" data-day="${prev || ''}" ${prev ? '' : 'disabled'}>‹</button>
-      <button class="dn-title" id="dayPick"><b>${isToday ? 'Сегодня' : isY ? 'Вчера' : esc(dateLong(histDay))}</b>
-        <small>${isToday || isY ? esc(dateLong(histDay)) + ' · ' : ''}заявок: ${js.length} ▾</small></button>
-      <button class="dn-arrow" data-day="${next || ''}" ${next ? '' : 'disabled'}>›</button>
-    </div>`;
+  const isT = histDay === todayKey(), isY = histDay === dayKey(Date.now() - 864e5);
+  let html = dayNav(histDay, 'day', jobDays(), js.length);
+  html += `<label class="dist-row"><span>Район работы</span><select id="histDist"></select></label>`;
   if (js.length) {
-    html += `<button class="btn primary full" id="btnDayReport" style="margin:0 0 10px">Скопировать отчёт за ${isToday ? 'сегодня' : isY ? 'вчера' : 'день'} (${js.length})</button>`;
+    html += `<button class="btn primary full" id="btnDayReport" style="margin:0 0 10px">Скопировать отчёт за ${isT ? 'сегодня' : isY ? 'вчера' : 'день'} (${js.length})</button>`;
     if (sum) html += `<div class="day-sum">Расход за день: ${esc(sum)}</div>`;
     html += js.map(j => jobItem(j)).join('');
   } else {
     html += `<div class="empty-note">${S.jobs.length ? 'В этот день заявок нет' : 'Сохранённых заявок пока нет'}</div>`;
   }
   $('histList').innerHTML = html;
+  bindDistrictSelect($('histDist'), histDay, () => { renderHist(); if (histDay === todayKey()) syncHeader(); });
 }
 
-function dayPickSheet() {
+function dayPickSheet(cur, onPick) {
   const days = jobDays().reverse();
   if (!days.length) return toast('Заявок пока нет');
   openSheet(`<h2>Выберите день</h2>
     ${days.map(d => {
-      const n = S.jobs.filter(j => dayKey(j.ts) === d).length;
-      return `<button class="dayrow${d === histDay ? ' on' : ''}" data-pick="${d}"><span>${esc(dayTitle(d) === 'Сегодня' || dayTitle(d) === 'Вчера' ? dayTitle(d) + ' · ' + dateLong(d) : dateLong(d))}</span><b>${n}</b></button>`;
+      const n = jobsOfDay(d).length, dist = S.dayDistrict[d];
+      const t = dayTitle(d), label = (t === 'Сегодня' || t === 'Вчера') ? t + ' · ' + dateLong(d) : dateLong(d);
+      return `<button class="dayrow${d === cur ? ' on' : ''}" data-pick="${d}"><span>${esc(label)}${dist ? `<small>${esc(dist)}</small>` : ''}</span><b>${n}</b></button>`;
     }).join('')}`, b => {
-    b.onclick = e => { const r = e.target.closest('[data-pick]'); if (!r) return; histDay = r.dataset.pick; closeSheet(); renderHist(); };
+    b.onclick = e => { const r = e.target.closest('[data-pick]'); if (!r) return; closeSheet(); onPick(r.dataset.pick); };
   });
 }
 
+function dayReportText(key) {
+  const js = jobsOfDay(key);
+  const lines = [keyShort(key)];
+  const dist = districtOf(key);
+  if (dist) lines.push(dist);
+  return lines.concat(js.map(jobText)).join('\n');
+}
 function dayReport(key) {
-  const js = S.jobs.filter(j => dayKey(j.ts) === key).sort((a, b) => a.ts - b.ts);
-  if (!js.length) return toast('В этот день заявок нет');
-  copy(js.map(jobText).join('\n')).then(ok => toast(ok ? `Отчёт скопирован (${js.length})` : 'Не удалось скопировать'));
+  const n = jobsOfDay(key).length;
+  if (!n) return toast('В этот день заявок нет');
+  const noDist = !districtOf(key);
+  copy(dayReportText(key)).then(ok => toast(ok ? `Отчёт скопирован (${n})${noDist ? ' · район не выбран' : ''}` : 'Не удалось скопировать'));
+}
+
+/* ---------- экран «Заработок» ---------- */
+const monthKey = ts => dayKey(ts).slice(0, 7);
+function monthTitle(mk) { const [Y, M] = mk.split('-').map(Number); return MONTHS_N[M - 1][0].toUpperCase() + MONTHS_N[M - 1].slice(1) + ' ' + Y; }
+function shiftMonth(mk, d) { const [Y, M] = mk.split('-').map(Number); const x = new Date(Y, M - 1 + d, 1); return x.getFullYear() + '-' + pad(x.getMonth() + 1); }
+
+function renderEarn() {
+  if (!earnMonth) earnMonth = monthKey(Date.now());
+  const mjobs = S.jobs.filter(j => monthKey(j.ts) === earnMonth);
+  const total = mjobs.reduce((a, j) => a + jobPrice(j), 0);
+  const tk = todayKey(), tjobs = jobsOfDay(tk);
+  const today = tjobs.reduce((a, j) => a + jobPrice(j), 0);
+  const isCur = earnMonth === monthKey(Date.now());
+  const days = [...new Set(mjobs.map(j => dayKey(j.ts)))].sort().reverse();
+  const noPrices = WORKS.every(w => !num(S.settings.price[w.id]));
+
+  let html = `<div class="daynav">
+      <button class="dn-arrow" id="mPrev">‹</button>
+      <div class="dn-title static"><b>${monthTitle(earnMonth)}</b><small>заявок: ${mjobs.length}</small></div>
+      <button class="dn-arrow" id="mNext" ${isCur ? 'disabled' : ''}>›</button>
+    </div>
+    <div class="earn-cards">
+      <div class="ecard main"><span>За месяц</span><b>${money(total)}</b></div>
+      ${isCur ? `<div class="ecard"><span>Сегодня</span><b>${money(today)}</b><small>${tjobs.length} ${plural(tjobs.length, 'заявка', 'заявки', 'заявок')}</small></div>` :
+        `<div class="ecard"><span>В среднем за день</span><b>${money(days.length ? total / days.length : 0)}</b><small>${days.length} ${plural(days.length, 'день', 'дня', 'дней')}</small></div>`}
+    </div>
+    ${noPrices ? `<div class="note">Цены услуг не заданы. Укажите их в ⚙ Настройки → «Цены услуг».</div>` : ''}
+    <button class="btn primary full" id="btnXlsx" ${mjobs.length ? '' : 'disabled'}>Выгрузить в Excel за ${MONTHS_N[+earnMonth.slice(5) - 1]}</button>`;
+  if (!days.length) html += `<div class="empty-note">В этом месяце заявок нет</div>`;
+  for (const d of days) {
+    const js = jobsOfDay(d), sum = js.reduce((a, j) => a + jobPrice(j), 0), dist = S.dayDistrict[d];
+    html += `<div class="day-head"><span>${esc(dayTitle(d))}${dist ? ' · ' + esc(dist) : ''}<small class="cnt"> · ${js.length}</small></span><b class="sum">${money(sum)}</b></div>
+      <div class="elist">${js.map(j => `
+        <button class="erow" data-price="${j.id}">
+          <span class="etxt">${esc(jobText(j))}</span>
+          <span class="eprice${j.price != null && j.price !== '' ? ' manual' : ''}">${money(jobPrice(j))}</span>
+        </button>`).join('')}</div>`;
+  }
+  if (days.length) html += `<p class="hint center-hint">Нажмите на заявку, чтобы поменять её стоимость вручную</p>`;
+  $('earnBox').innerHTML = html;
+}
+
+function priceSheet(id) {
+  const j = S.jobs.find(x => x.id === id); if (!j) return;
+  const auto = autoPrice(j), manual = j.price != null && j.price !== '';
+  const parts = WORKS.filter(w => j.works[w.id]).map(w => {
+    const q = w.qty ? qtyOf(j, w.id) : 1, p = num(S.settings.price[w.id]);
+    return `<div class="prow"><span>${esc(w.name)}${q > 1 ? ' × ' + q : ''}</span><b>${money(p * q)}</b></div>`;
+  }).join('');
+  openSheet(`<h2>Стоимость заявки</h2><p class="hint">${esc(jobText(j))}</p>
+    <div class="period" style="margin-bottom:12px">${parts || '<div class="prow"><span>Работы не отмечены</span><b>0 ₽</b></div>'}
+      <div class="prow"><span>По ценам из настроек</span><b>${money(auto)}</b></div></div>
+    <label class="field"><span>Стоимость, ₽</span><input id="pVal" inputmode="numeric" value="${manual ? fmt(num(j.price)) : ''}" placeholder="${fmt(auto)}"></label>
+    <div class="actions"><button class="btn ghost" id="pAuto">По настройкам</button><button class="btn primary" id="pOk">Сохранить</button></div>`, () => {
+    $('pAuto').onclick = () => { delete j.price; save(); closeSheet(); renderEarn(); toast('Стоимость по настройкам'); };
+    $('pOk').onclick = () => {
+      const v = $('pVal').value.trim();
+      if (v === '' || num(v) === auto) delete j.price; else j.price = num(v);
+      save(); closeSheet(); renderEarn(); toast('Сохранено');
+    };
+  });
+}
+
+/* ---------- выгрузка Excel (.xlsx без библиотек) ---------- */
+const CRC_T = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
+function crc32(b) { let c = 0xFFFFFFFF; for (let i = 0; i < b.length; i++) c = CRC_T[(c ^ b[i]) & 0xFF] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; }
+function zip(files) { // [{name, data:string}] — без сжатия
+  const enc = new TextEncoder(), chunks = [], central = []; let off = 0;
+  const u16 = n => [n & 255, (n >>> 8) & 255], u32 = n => [n & 255, (n >>> 8) & 255, (n >>> 16) & 255, (n >>> 24) & 255];
+  for (const f of files) {
+    const name = enc.encode(f.name), data = enc.encode(f.data), crc = crc32(data);
+    const common = [...u16(20), ...u16(0x0800), ...u16(0), ...u16(0), ...u16(0x21), ...u32(crc), ...u32(data.length), ...u32(data.length), ...u16(name.length), ...u16(0)];
+    const local = new Uint8Array([...u32(0x04034b50), ...common]);
+    chunks.push(local, name, data);
+    central.push(new Uint8Array([...u32(0x02014b50), ...u16(20), ...common, ...u16(0), ...u16(0), ...u16(0), ...u32(0), ...u32(off)]), name);
+    off += local.length + name.length + data.length;
+  }
+  const csize = central.reduce((a, c) => a + c.length, 0);
+  const end = new Uint8Array([...u32(0x06054b50), ...u16(0), ...u16(0), ...u16(files.length), ...u16(files.length), ...u32(csize), ...u32(off), ...u16(0)]);
+  const all = chunks.concat(central, [end]), out = new Uint8Array(all.reduce((a, c) => a + c.length, 0));
+  let p = 0; for (const c of all) { out.set(c, p); p += c.length; }
+  return out;
+}
+const xesc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+function excelSerial(key) { const [Y, M, D] = key.split('-').map(Number); return (Date.UTC(Y, M - 1, D) - Date.UTC(1899, 11, 30)) / 864e5; }
+
+function buildMonthXlsx(mk) {
+  // как в образце: дата (дд.мм) → район → строки «стоимость | заявка», между днями две пустые строки
+  const days = [...new Set(S.jobs.filter(j => monthKey(j.ts) === mk).map(j => dayKey(j.ts)))].sort();
+  const rows = []; // [rowNum, cells[]]; cell = {c, v, t:'n'|'s'|'d'|'f', s}
+  let r = 3, first = 0, last = 0, total = 0;
+  for (const d of days) {
+    rows.push([r++, [{ c: 'B', t: 'd', v: excelSerial(d), s: 1 }]]);
+    rows.push([r++, [{ c: 'B', t: 's', v: S.dayDistrict[d] || '', s: 2 }]]);
+    for (const j of jobsOfDay(d)) {
+      const p = jobPrice(j); total += p;
+      if (!first) first = r; last = r;
+      rows.push([r++, [{ c: 'A', t: 'n', v: p, s: 2 }, { c: 'B', t: 's', v: jobText(j), s: 2 }]]);
+    }
+    r += 2;
+  }
+  const title = `Итого за ${MONTHS_N[+mk.slice(5) - 1]} ${mk.slice(0, 4)}`;
+  rows.unshift([1, [{ c: 'A', t: 'f', f: first ? `SUM(A${first}:A${last})` : '0', v: total, s: 3 }, { c: 'B', t: 's', v: title, s: 3 }]]);
+  const cellXml = (rn, x) => {
+    const ref = x.c + rn;
+    if (x.t === 's') return `<c r="${ref}" s="${x.s}" t="inlineStr"><is><t xml:space="preserve">${xesc(x.v)}</t></is></c>`;
+    if (x.t === 'f') return `<c r="${ref}" s="${x.s}"><f>${x.f}</f><v>${x.v}</v></c>`;
+    return `<c r="${ref}" s="${x.s}"><v>${x.v}</v></c>`;
+  };
+  const sheet = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheetViews><sheetView workbookViewId="0"/></sheetViews><sheetFormatPr defaultRowHeight="15.75"/><cols><col min="1" max="1" width="12" customWidth="1"/><col min="2" max="2" width="110" customWidth="1"/></cols><sheetData>${
+  rows.map(([rn, cells]) => `<row r="${rn}">${cells.map(x => cellXml(rn, x)).join('')}</row>`).join('')}</sheetData></worksheet>`;
+  const styles = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><numFmts count="1"><numFmt numFmtId="164" formatCode="dd\\.mm"/></numFmts><fonts count="2"><font><sz val="10"/><name val="Arial"/></font><font><b/><sz val="10"/><name val="Arial"/></font></fonts><fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="4"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="164" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1" applyAlignment="1"><alignment horizontal="left"/></xf><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`;
+  const sheetName = xesc(`Отчёты ${MONTHS_N[+mk.slice(5) - 1]} ${mk.slice(2, 4)}`);
+  return zip([
+    { name: '[Content_Types].xml', data: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>` },
+    { name: '_rels/.rels', data: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>` },
+    { name: 'xl/workbook.xml', data: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="${sheetName}" sheetId="1" r:id="rId1"/></sheets></workbook>` },
+    { name: 'xl/_rels/workbook.xml.rels', data: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>` },
+    { name: 'xl/styles.xml', data: styles },
+    { name: 'xl/worksheets/sheet1.xml', data: sheet },
+  ]);
+}
+function exportMonth() {
+  const mk = earnMonth;
+  const name = `Отчёты ${MONTHS_N[+mk.slice(5) - 1]} ${mk.slice(2, 4)}.xlsx`;
+  saveFile(name, buildMonthXlsx(mk), 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
 }
 
 /* ---------- настройки ---------- */
 function settingsSheet() {
   const t = S.settings.tpl;
   const rows = [...WORKS.map(w => [w.id, w.name]), ...MATS.map(m => [m.id, m.name])];
+  const distRow = v => `<div class="drow"><input data-dist value="${esc(v)}" autocomplete="off" placeholder="Название района"><button type="button" class="dx" aria-label="Удалить">✕</button></div>`;
   openSheet(`<h2>Настройки</h2>
+    <div class="group-title">Цены услуг, ₽</div>
+    <p class="hint">Из них считается стоимость заявки во вкладке «Заработок». Для услуг с количеством — цена за штуку. В отчёт за день цены не попадают.</p>
+    ${WORKS.map(w => `<div class="tpl"><span>${esc(w.name)}${w.qty ? ' <small>за шт</small>' : ''}</span><input data-price="${w.id}" inputmode="numeric" value="${fmt(num(S.settings.price[w.id]))}"></div>`).join('')}
+
+    <div class="group-title">Районы работы</div>
+    <div id="distList">${S.settings.districts.map(distRow).join('')}</div>
+    <button class="btn full" id="sAddDist" style="margin-top:4px">＋ Добавить район</button>
+
     <div class="group-title">Как пишется в тексте</div>
-    <p class="hint">{n} — число. {адвак,адвака,адваков} — слово подстроится под число.</p>
+    <p class="hint">{n} — число. {адвак,адвака,адваков} — слово подстроится под число. Если количество больше 1, к услуге добавится «2шт».</p>
     ${rows.map(([id, name]) => `<div class="tpl"><span>${esc(name)}</span><input data-tpl="${id}" value="${esc(t[id])}"></div>`).join('')}
+    <button class="link center" id="sReset">Вернуть текст по умолчанию</button>
+
     <div class="group-title">Предупреждать, когда остаток меньше</div>
     ${MATS.map(m => `<div class="tpl"><span>${esc(m.name)}, ${m.unit}</span><input data-low="${m.id}" inputmode="decimal" value="${fmt(S.settings.low[m.id])}"></div>`).join('')}
-    <button class="btn primary full" id="sSave">Сохранить настройки</button>
-    <button class="link center" id="sReset">Вернуть текст по умолчанию</button>
+    <button class="btn primary full big" id="sSave">Сохранить настройки</button>
 
     <div class="group-title">Резервная копия</div>
     <p class="hint">Данные хранятся только в этом телефоне. Время от времени сохраняйте копию (например, себе в Telegram).</p>
     <div class="actions"><button class="btn" id="sExport">Поделиться копией</button>
     <button class="btn" id="sImport">Восстановить</button></div>
     <button class="link center red" id="sWipe">Удалить все данные</button>
-    <p class="hint" style="text-align:center;margin-top:14px">Версия ${APP_VERSION} · Заявок: ${S.jobs.length} · Получений: ${S.receipts.length}</p>`, b => {
+    <p class="hint" style="text-align:center;margin-top:14px">Ачоты ${APP_VERSION} · Заявок: ${S.jobs.length} · Получений: ${S.receipts.length}</p>`, b => {
+    $('distList').onclick = e => { const x = e.target.closest('.dx'); if (x) x.parentElement.remove(); };
+    $('sAddDist').onclick = () => { $('distList').insertAdjacentHTML('beforeend', distRow('')); const ins = $('distList').querySelectorAll('input'); ins[ins.length - 1].focus(); };
     $('sSave').onclick = () => {
       b.querySelectorAll('[data-tpl]').forEach(i => (S.settings.tpl[i.dataset.tpl] = i.value.trim() || DEFAULT_SETTINGS.tpl[i.dataset.tpl]));
+      b.querySelectorAll('[data-price]').forEach(i => (S.settings.price[i.dataset.price] = num(i.value)));
       b.querySelectorAll('[data-low]').forEach(i => (S.settings.low[i.dataset.low] = num(i.value)));
-      save(); closeSheet(); renderAll(); toast('Настройки сохранены');
+      const ds = []; b.querySelectorAll('[data-dist]').forEach(i => { const v = i.value.trim(); if (v && !ds.includes(v)) ds.push(v); });
+      S.settings.districts = ds;
+      save(); closeSheet(); syncHeader(); renderAll(); toast('Настройки сохранены');
     };
     $('sReset').onclick = () => b.querySelectorAll('[data-tpl]').forEach(i => (i.value = DEFAULT_SETTINGS.tpl[i.dataset.tpl]));
     $('sExport').onclick = () => {
       const d = new Date();
-      share(JSON.stringify(S), `Остатки — копия ${pad(d.getDate())}.${pad(d.getMonth() + 1)}.${d.getFullYear()}`);
+      share(JSON.stringify(S), `Ачоты — копия ${pad(d.getDate())}.${pad(d.getMonth() + 1)}.${d.getFullYear()}`);
     };
     $('sImport').onclick = importSheet;
     $('sWipe').onclick = () => confirmSheet('Удалить всё?', 'Все заявки, получения и настройки будут стёрты без возврата.', 'Удалить', () => {
-      S = load.call(null); S.jobs = []; S.receipts = []; S.settings = JSON.parse(JSON.stringify(DEFAULT_SETTINGS));
-      save(); form = emptyForm(); editId = null; renderAll(); toast('Данные удалены');
+      localStorage.removeItem(KEY); localStorage.removeItem(DRAFT); S = load();
+      save(); form = emptyForm(); editId = null; syncHeader(); renderAll(); toast('Данные удалены');
     });
   });
 }
@@ -542,19 +822,26 @@ function importSheet() {
       let d;
       try { d = JSON.parse($('impText').value); } catch (e) { return toast('Это не похоже на копию'); }
       if (!d || !Array.isArray(d.jobs) || !Array.isArray(d.receipts)) return toast('В копии нет заявок');
-      localStorage.setItem(KEY, JSON.stringify(d)); S = load();
-      closeSheet(); renderAll(); toast(`Восстановлено: ${S.jobs.length} заявок`);
+      localStorage.setItem(KEY, JSON.stringify(d)); S = load(); save();
+      closeSheet(); syncHeader(); renderAll(); toast(`Восстановлено: ${S.jobs.length} заявок`);
     };
   });
 }
 
 /* ---------- навигация ---------- */
-const TITLES = { job: 'Новая заявка', stock: 'Склад', hist: 'История' };
+const TITLES = { job: 'Район работы', stock: 'Склад', hist: 'История', earn: 'Заработок' };
+function syncHeader() {
+  const onJob = tab === 'job';
+  $('title').hidden = onJob;
+  $('distBox').hidden = !onJob;
+  $('title').textContent = TITLES[tab];
+  if (onJob) bindDistrictSelect($('district'), todayKey(), syncHeader);
+}
 function showTab(t) {
   tab = t;
   for (const k of Object.keys(TITLES)) $('tab-' + k).hidden = k !== t;
   document.querySelectorAll('.bottom button').forEach(b => b.classList.toggle('on', b.dataset.tab === t));
-  $('title').textContent = t === 'job' && editId ? 'Изменить заявку' : TITLES[t];
+  syncHeader();
   renderAll();
   window.scrollTo(0, 0);
   if (location.hash !== '#' + t) history.replaceState(null, '', '#' + t);
@@ -563,6 +850,7 @@ function renderAll() {
   if (tab === 'job') syncJob();
   if (tab === 'stock') renderStock();
   if (tab === 'hist') renderHist();
+  if (tab === 'earn') renderEarn();
 }
 
 function init() {
@@ -589,16 +877,16 @@ function init() {
     });
   };
   $('histList').onclick = async e => {
-    const d = (e.target.closest('button') || e.target).dataset;
     const t = e.target.closest('button'); if (!t) return;
+    const d = t.dataset;
     if (t.id === 'btnDayReport') return dayReport(histDay);
-    if (t.id === 'dayPick') return dayPickSheet();
-    if (t.classList.contains('dn-arrow')) { if (t.dataset.day) { histDay = t.dataset.day; renderHist(); } return; }
+    if (t.id === 'dayPick') return dayPickSheet(histDay, k => { histDay = k; renderHist(); });
+    if (t.classList.contains('dn-arrow')) { if (d.day) { histDay = d.day; renderHist(); } return; }
     if (d.copy) { const j = S.jobs.find(x => x.id === d.copy); toast((await copy(jobText(j))) ? 'Скопировано' : 'Не удалось скопировать'); }
     if (d.edit) {
       const j = S.jobs.find(x => x.id === d.edit);
       editId = j.id;
-      form = { acc: j.acc, works: Object.assign({}, j.works), camQty: j.camQty || 1, dopText: j.dopText || '',
+      form = { acc: j.acc, works: Object.assign({}, j.works), qty: Object.assign({}, j.qty), dopText: j.dopText || '',
         mat: MATS.reduce((a, m) => { a[m.id] = j.mat[m.id] ? fmt(j.mat[m.id]) : ''; return a; }, {}) };
       showTab('job');
     }
@@ -611,9 +899,16 @@ function init() {
       });
     }
   };
+  $('earnBox').onclick = e => {
+    const t = e.target.closest('button'); if (!t) return;
+    if (t.id === 'mPrev') { earnMonth = shiftMonth(earnMonth, -1); renderEarn(); }
+    else if (t.id === 'mNext') { earnMonth = shiftMonth(earnMonth, 1); renderEarn(); }
+    else if (t.id === 'btnXlsx') exportMonth();
+    else if (t.dataset.price) priceSheet(t.dataset.price);
+  };
   document.addEventListener('keydown', e => { if (e.key === 'Escape') closeSheet(); });
   // клавиатура открыта: прячем нижнее меню и держим поле на виду
-  const isField = el => el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA');
+  const isField = el => el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA') && el.type !== 'range';
   document.addEventListener('focusin', e => {
     if (!isField(e.target)) return;
     document.body.classList.add('kb');
