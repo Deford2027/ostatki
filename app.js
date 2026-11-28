@@ -1,5 +1,5 @@
 'use strict';
-const APP_VERSION = '1.6';
+const APP_VERSION = '1.7';
 window.addEventListener('error', e => {
   const t = document.getElementById('toast');
   if (t) { t.textContent = 'Ошибка: ' + (e.message || e); t.hidden = false; }
@@ -673,7 +673,7 @@ function dayReport(key) {
 }
 
 /* ---------- экран «Заработок» ---------- */
-const RICH = 100000; // порог богатого котика за месяц
+const RICH = 200000; // порог богатого котика за месяц
 const POOR_LINES = ['Котик бомжует. Подайте на корм!', 'Котик пока на дошираке', 'Котик считает мелочь в банке', 'Котик просит ещё заявок'];
 const RICH_LINES = ['Котик шикует!', 'Котик купается в бабках', 'Котик заказал устриц', 'Котик теперь на «вы»'];
 function catCard(total, mk) {
