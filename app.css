@@ -342,3 +342,16 @@ input[type=range]::-moz-range-thumb{width:26px;height:26px;border-radius:50%;bac
 .checks-month{display:grid;grid-template-columns:1fr auto;align-items:center;background:var(--card);border:1.5px dashed var(--line);border-radius:12px;padding:10px 12px;margin-bottom:10px}
 .checks-month span{grid-column:1;font-size:13px;color:var(--muted)}
 .checks-month strong{grid-row:1/3;grid-column:2;font-size:18px}
+
+/* аватарка: выбор работника */
+.logo-btn{position:relative;flex:none;background:none;border:0;padding:0;border-radius:10px}
+.logo-btn:active{transform:scale(.94)}
+.who-badge{position:absolute;right:-5px;bottom:-5px;min-width:20px;height:20px;border-radius:10px;font-size:12px;font-weight:800;
+  display:grid;place-items:center;padding:0 4px;border:2px solid var(--top)}
+.who-pick{display:flex;flex-direction:column;gap:8px}
+/* чеки с датой */
+.ch-row{flex-direction:column;gap:6px;padding-bottom:8px;border-bottom:1px dashed var(--line)}
+.ch-line{display:flex;gap:6px}
+.ch-date{flex:1;min-width:0;padding:10px}
+.ch-view b{color:var(--text);font-weight:600}
+#chXlsx{margin-top:8px}

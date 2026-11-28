@@ -1,5 +1,5 @@
 'use strict';
-const APP_VERSION = '1.10';
+const APP_VERSION = '1.11';
 window.addEventListener('error', e => {
   const t = document.getElementById('toast');
   if (t) { t.textContent = 'Ошибка: ' + (e.message || e); t.hidden = false; }
@@ -66,7 +66,7 @@ function load() {
   s.dayDistrict = s.dayDistrict || {};
   s.checks = s.checks || {}; // { 'ГГГГ-ММ': [{ id, what, sum }] } — чеки месяца
   for (const k of Object.keys(s.checks)) if (k.length === 10) { // 1.9 хранила по дням
-    const mk = k.slice(0, 7); s.checks[mk] = (s.checks[mk] || []).concat(s.checks[k]); delete s.checks[k];
+    const mk = k.slice(0, 7); s.checks[mk] = (s.checks[mk] || []).concat(s.checks[k].map(c => Object.assign({ date: k }, c))); delete s.checks[k];
   }
   s.plan = s.plan || {}; // { 'ГГГГ-ММ-ДД': { district, off, note } }
   s.settings = s.settings || {};
@@ -78,6 +78,7 @@ function load() {
   st.low = Object.assign({}, DEFAULT_SETTINGS.low, st.low);
   if (!Array.isArray(st.districts)) st.districts = DEFAULT_SETTINGS.districts.slice();
   if (!Array.isArray(st.workers) || st.workers.length !== 2) st.workers = ['Тима', 'Женя'];
+  for (const mk of Object.keys(s.checks)) for (const c of s.checks[mk]) if (!c.date) c.date = mk + '-01';
   for (const j of s.jobs) {
     if (!j.qty) j.qty = {};
     if (j.camQty && !j.qty.cam) j.qty.cam = j.camQty;
@@ -403,7 +404,7 @@ function buildJobForm() {
     form.date = k === todayKey() ? '' : k; syncJob(); syncHeader();
   });
   $('jobDateToday').onclick = () => { form.date = ''; syncJob(); syncHeader(); };
-  $('whoSeg').onclick = e => { const b = e.target.closest('[data-who]'); if (!b) return; form.who = b.dataset.who; syncJob(); };
+
   $('btnSave').onclick = saveJob;
   $('btnClear').onclick = () => { form = emptyForm(); editId = null; syncJob(); syncHeader(); $('acc').focus(); };
   $('btnCancelEdit').onclick = () => { form = emptyForm(); editId = null; syncJob(); syncHeader(); };
@@ -450,7 +451,10 @@ function syncJob(typing) {
   $('jobDate').classList.toggle('past', !isT);
   $('jobDateTxt').textContent = (isT ? 'Сегодня, ' : dk === shiftDay(todayKey(), -1) ? 'Вчера, ' : '') + dateLong(dk);
   $('jobDateWarn').hidden = isT;
-  $('whoSeg').innerHTML = WHO.map(w => `<button type="button" data-who="${w}" class="${(form.who || 'both') === w ? 'on' : ''}">${esc(whoName(w))}</button>`).join('');
+  const w = form.who || 'both';
+  $('whoBadge').hidden = w === 'both';
+  $('whoBadge').textContent = whoName(w).slice(0, 1);
+  $('whoBadge').className = 'who-badge who-' + w;
   $('editBanner').hidden = !editId;
   if (editId) $('editAcc').textContent = (ed || {}).acc || '';
   $('btnSave').textContent = editId ? 'Сохранить изменения' : 'Сохранить в отчёт';
@@ -592,10 +596,15 @@ function auditSheet() {
 /* чеки месяца (вкладка «Заработок»): что купили и сколько — компенсация работникам, в доход не входит */
 let checksOpen = false;
 const checksSum = key => (S.checks[key] || []).reduce((a, c) => a + num(c.sum), 0);
-function checkRow(c) {
-  return `<div class="ch-row" data-cid="${c.id}"><input class="ch-what" value="${esc(c.what || '')}" placeholder="Что (заправка ГСМ)" autocomplete="off">
-    <input class="ch-sum-in" inputmode="numeric" value="${c.sum ? fmt(num(c.sum)) : ''}" placeholder="₽"><button type="button" class="dx ch-del" aria-label="Удалить">✕</button></div>`;
+function checkRow(c, mk) {
+  const [Y, M] = mk.split('-').map(Number), last = `${mk}-${pad(new Date(Y, M, 0).getDate())}`;
+  return `<div class="ch-row" data-cid="${c.id}">
+    <input class="ch-what" value="${esc(c.what || '')}" placeholder="Что (заправка ГСМ)" autocomplete="off">
+    <div class="ch-line"><input type="date" class="ch-date" value="${esc(c.date || '')}" min="${mk}-01" max="${last}">
+    <input class="ch-sum-in" inputmode="numeric" value="${c.sum ? fmt(num(c.sum)) : ''}" placeholder="₽"><button type="button" class="dx ch-del" aria-label="Удалить">✕</button></div></div>`;
 }
+const checkDefaultDate = mk => todayKey().startsWith(mk) ? todayKey() : mk + '-01';
+const sortChecks = list => list.slice().sort((a, b) => (a.date || '').localeCompare(b.date || ''));
 function checksBlock(key) {
   const list = S.checks[key] || [];
   return `<div class="checks${checksOpen ? ' open' : ''}" id="checks">
@@ -603,10 +612,11 @@ function checksBlock(key) {
       <span class="ch-total" id="chTotal">${money(checksSum(key))}</span>
       <button type="button" class="ch-gear" id="chGear" aria-label="Изменить чеки"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
     </div>
-    ${!checksOpen && list.length ? `<div class="ch-view">${list.map(c => `<span>${esc(c.what || 'без названия')} — ${money(num(c.sum))}</span>`).join('')}</div>` : ''}
+    ${!checksOpen && list.length ? `<div class="ch-view">${sortChecks(list).map(c => `<span>${c.date ? `<b>${keyShort(c.date)}</b> ` : ''}${esc(c.what || 'без названия')} — ${money(num(c.sum))}</span>`).join('')}</div>` : ''}
     <div class="ch-body"${checksOpen ? '' : ' hidden'}>
-      <div id="chRows">${list.map(checkRow).join('')}</div>
+      <div id="chRows">${sortChecks(list).map(c => checkRow(c, key)).join('')}</div>
       <div class="ch-quick"><button type="button" data-qc="Заправка ГСМ">+ ГСМ</button><button type="button" data-qc="Расходники">+ Расходники</button><button type="button" data-qc="">+ Другое</button></div>
+      <button type="button" class="btn full" id="chXlsx">Выгрузить чеки в Excel</button>
       <p class="hint">Чеки за месяц — то, что нужно доплатить работникам. В заработок не входят.</p>
     </div></div>`;
 }
@@ -618,15 +628,16 @@ function bindChecks(key, rerender) {
     save(); $('chTotal').textContent = money(checksSum(key));
   };
   box.onclick = e => {
+    if (e.target.closest('#chXlsx')) return exportChecks(key);
     if (e.target.closest('#chGear')) {
       if (checksOpen && S.checks[key]) { S.checks[key] = S.checks[key].filter(c => (c.what || '').trim() || num(c.sum)); upd(); }
       checksOpen = !checksOpen; rerender(); return;
     }
     const q = e.target.closest('[data-qc]');
     if (q) {
-      const c = { id: uid(), what: q.dataset.qc, sum: 0 };
+      const c = { id: uid(), date: checkDefaultDate(key), what: q.dataset.qc, sum: 0 };
       list().push(c); save();
-      $('chRows').insertAdjacentHTML('beforeend', checkRow(c));
+      $('chRows').insertAdjacentHTML('beforeend', checkRow(c, key));
       const r = $('chRows').lastElementChild; (q.dataset.qc ? r.querySelector('.ch-sum-in') : r.querySelector('.ch-what')).focus();
       box.querySelector('.ch-cnt').textContent = list().length + ' шт';
       return;
@@ -637,10 +648,13 @@ function bindChecks(key, rerender) {
       box.querySelector('.ch-cnt').textContent = (S.checks[key] || []).length ? S.checks[key].length + ' шт' : 'нет';
     }
   };
+  box.onchange = e => box.oninput(e);
   box.oninput = e => {
     const row = e.target.closest('.ch-row'); if (!row) return;
     const c = list().find(x => x.id === row.dataset.cid); if (!c) return;
-    if (e.target.classList.contains('ch-what')) c.what = e.target.value; else c.sum = num(e.target.value);
+    if (e.target.classList.contains('ch-what')) c.what = e.target.value;
+    else if (e.target.classList.contains('ch-date')) c.date = e.target.value;
+    else c.sum = num(e.target.value);
     upd();
   };
 }
@@ -957,6 +971,10 @@ function buildMonthXlsx(mk) {
   }
   const title = `Итого за ${MONTHS_N[+mk.slice(5) - 1]} ${mk.slice(0, 4)}`;
   rows.unshift([1, [{ c: 'A', t: 'f', f: first ? `SUM(A${first}:A${last})` : '0', v: total, s: 3 }, { c: 'B', t: 's', v: title, s: 3 }]]);
+  return packXlsx(`Отчёты ${MONTHS_N[+mk.slice(5) - 1]} ${mk.slice(2, 4)}`, rows, [12, 110]);
+}
+// стили: 1 — дд.мм, 2 — обычный, 3 — жирный, 4 — дд.мм.гггг
+function packXlsx(sheetName, rows, cols) {
   const cellXml = (rn, x) => {
     const ref = x.c + rn;
     if (x.t === 's') return `<c r="${ref}" s="${x.s}" t="inlineStr"><is><t xml:space="preserve">${xesc(x.v)}</t></is></c>`;
@@ -964,23 +982,36 @@ function buildMonthXlsx(mk) {
     return `<c r="${ref}" s="${x.s}"><v>${x.v}</v></c>`;
   };
   const sheet = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheetViews><sheetView workbookViewId="0"/></sheetViews><sheetFormatPr defaultRowHeight="15.75"/><cols><col min="1" max="1" width="12" customWidth="1"/><col min="2" max="2" width="110" customWidth="1"/></cols><sheetData>${
+<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheetViews><sheetView workbookViewId="0"/></sheetViews><sheetFormatPr defaultRowHeight="15.75"/><cols>${cols.map((w, i) => `<col min="${i + 1}" max="${i + 1}" width="${w}" customWidth="1"/>`).join('')}</cols><sheetData>${
   rows.map(([rn, cells]) => `<row r="${rn}">${cells.map(x => cellXml(rn, x)).join('')}</row>`).join('')}</sheetData></worksheet>`;
   const styles = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><numFmts count="1"><numFmt numFmtId="164" formatCode="dd\\.mm"/></numFmts><fonts count="2"><font><sz val="10"/><name val="Arial"/></font><font><b/><sz val="10"/><name val="Arial"/></font></fonts><fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="4"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="164" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1" applyAlignment="1"><alignment horizontal="left"/></xf><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`;
-  const sheetName = xesc(`Отчёты ${MONTHS_N[+mk.slice(5) - 1]} ${mk.slice(2, 4)}`);
+<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><numFmts count="2"><numFmt numFmtId="164" formatCode="dd\\.mm"/><numFmt numFmtId="165" formatCode="dd\\.mm\\.yyyy"/></numFmts><fonts count="2"><font><sz val="10"/><name val="Arial"/></font><font><b/><sz val="10"/><name val="Arial"/></font></fonts><fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="5"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="164" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1" applyAlignment="1"><alignment horizontal="left"/></xf><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/><xf numFmtId="165" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1" applyAlignment="1"><alignment horizontal="left"/></xf></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`;
   return zip([
     { name: '[Content_Types].xml', data: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>` },
     { name: '_rels/.rels', data: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>` },
     { name: 'xl/workbook.xml', data: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="${sheetName}" sheetId="1" r:id="rId1"/></sheets></workbook>` },
+<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="${xesc(sheetName)}" sheetId="1" r:id="rId1"/></sheets></workbook>` },
     { name: 'xl/_rels/workbook.xml.rels', data: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>` },
     { name: 'xl/styles.xml', data: styles },
     { name: 'xl/worksheets/sheet1.xml', data: sheet },
   ]);
+}
+function exportChecks(mk) {
+  const list = (S.checks[mk] || []).filter(c => (c.what || '').trim() || num(c.sum)).slice().sort((a, b) => (a.date || '').localeCompare(b.date || ''));
+  if (!list.length) return toast('Чеков за месяц нет');
+  const rows = [[1, [{ c: 'A', t: 's', v: 'Дата', s: 3 }, { c: 'B', t: 's', v: 'Что', s: 3 }, { c: 'C', t: 's', v: 'Сумма, ₽', s: 3 }]]];
+  let r = 2, total = 0;
+  for (const c of list) {
+    total += num(c.sum);
+    rows.push([r++, [c.date ? { c: 'A', t: 'd', v: excelSerial(c.date), s: 4 } : { c: 'A', t: 's', v: '', s: 2 },
+      { c: 'B', t: 's', v: c.what || '', s: 2 }, { c: 'C', t: 'n', v: num(c.sum), s: 2 }]]);
+  }
+  rows.push([r, [{ c: 'B', t: 's', v: 'Итого', s: 3 }, { c: 'C', t: 'f', f: `SUM(C2:C${r - 1})`, v: total, s: 3 }]]);
+  const title = `Чеки ${MONTHS_N[+mk.slice(5) - 1]} ${mk.slice(2, 4)}`;
+  saveFile(title + '.xlsx', packXlsx(title, rows, [13, 45, 12]), 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
 }
 function exportMonth() {
   const mk = earnMonth;
@@ -1091,6 +1122,13 @@ function init() {
 
   document.querySelectorAll('.bottom button').forEach(b => (b.onclick = () => showTab(b.dataset.tab)));
   $('btnSettings').onclick = settingsSheet;
+  $('logoBtn').onclick = () => {
+    const cur = form.who || 'both';
+    openSheet(`<h2>Кто работает</h2><p class="hint">Для новых заявок. Обычно — вместе.</p>
+      <div class="who-pick">${WHO.slice().reverse().map(w => `<button type="button" class="btn${w === cur ? ' primary' : ''}" data-who="${w}">${esc(whoName(w))}</button>`).join('')}</div>`, b => {
+      b.onclick = e => { const t = e.target.closest('[data-who]'); if (!t) return; form.who = t.dataset.who; closeSheet(); if (tab !== 'job') showTab('job'); else syncJob(); toast('Работает: ' + whoName(form.who)); };
+    });
+  };
   $('sheetBg').onclick = closeSheet;
   $('btnTake').onclick = takeSheet;
   $('btnAudit').onclick = auditSheet;
