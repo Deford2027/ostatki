@@ -1,5 +1,5 @@
 'use strict';
-const APP_VERSION = '1.9';
+const APP_VERSION = '1.10';
 window.addEventListener('error', e => {
   const t = document.getElementById('toast');
   if (t) { t.textContent = 'Ошибка: ' + (e.message || e); t.hidden = false; }
@@ -64,7 +64,10 @@ function load() {
   s.jobs = Array.isArray(s.jobs) ? s.jobs : [];
   s.receipts = Array.isArray(s.receipts) ? s.receipts : [];
   s.dayDistrict = s.dayDistrict || {};
-  s.checks = s.checks || {}; // { 'ГГГГ-ММ-ДД': [{ id, what, sum }] }
+  s.checks = s.checks || {}; // { 'ГГГГ-ММ': [{ id, what, sum }] } — чеки месяца
+  for (const k of Object.keys(s.checks)) if (k.length === 10) { // 1.9 хранила по дням
+    const mk = k.slice(0, 7); s.checks[mk] = (s.checks[mk] || []).concat(s.checks[k]); delete s.checks[k];
+  }
   s.plan = s.plan || {}; // { 'ГГГГ-ММ-ДД': { district, off, note } }
   s.settings = s.settings || {};
   const st = s.settings;
@@ -586,7 +589,7 @@ function auditSheet() {
 }
 
 /* ---------- экран «История» ---------- */
-/* чеки дня: что купили и сколько — компенсация работникам, в доход не входит */
+/* чеки месяца (вкладка «Заработок»): что купили и сколько — компенсация работникам, в доход не входит */
 let checksOpen = false;
 const checksSum = key => (S.checks[key] || []).reduce((a, c) => a + num(c.sum), 0);
 function checkRow(c) {
@@ -604,10 +607,10 @@ function checksBlock(key) {
     <div class="ch-body"${checksOpen ? '' : ' hidden'}>
       <div id="chRows">${list.map(checkRow).join('')}</div>
       <div class="ch-quick"><button type="button" data-qc="Заправка ГСМ">+ ГСМ</button><button type="button" data-qc="Расходники">+ Расходники</button><button type="button" data-qc="">+ Другое</button></div>
-      <p class="hint">Сумма чеков — то, что нужно доплатить работникам. В заработок не входит.</p>
+      <p class="hint">Чеки за месяц — то, что нужно доплатить работникам. В заработок не входят.</p>
     </div></div>`;
 }
-function bindChecks(key) {
+function bindChecks(key, rerender) {
   const box = $('checks'); if (!box) return;
   const list = () => (S.checks[key] = S.checks[key] || []);
   const upd = () => {
@@ -617,7 +620,7 @@ function bindChecks(key) {
   box.onclick = e => {
     if (e.target.closest('#chGear')) {
       if (checksOpen && S.checks[key]) { S.checks[key] = S.checks[key].filter(c => (c.what || '').trim() || num(c.sum)); upd(); }
-      checksOpen = !checksOpen; renderHist(); return;
+      checksOpen = !checksOpen; rerender(); return;
     }
     const q = e.target.closest('[data-qc]');
     if (q) {
@@ -676,7 +679,6 @@ function renderHist() {
   let html = dayNav(histDay, 'day', js.length);
   html += `<label class="dist-row"><span>Район работы</span><select id="histDist"></select></label>`;
   if (S.plan[histDay]) html += `<div class="plan-note">План на этот день: ${esc(planLine(histDay))}</div>`;
-  html += checksBlock(histDay);
   if (js.length) {
     html += `<button class="btn primary full" id="btnDayReport" style="margin:0 0 10px">Скопировать отчёт за ${isT ? 'сегодня' : isY ? 'вчера' : 'день'} (${js.length})</button>`;
     if (sum) html += `<div class="day-sum">Расход за день: ${esc(sum)}</div>`;
@@ -685,7 +687,6 @@ function renderHist() {
     html += `<div class="empty-note">${S.jobs.length ? 'В этот день заявок нет' : 'Сохранённых заявок пока нет'}</div>`;
   }
   $('histList').innerHTML = html;
-  bindChecks(histDay);
   bindDistrictSelect($('histDist'), histDay, () => { renderHist(); syncHeader(); });
 }
 
@@ -855,12 +856,6 @@ function whoSplit(js) {
   const sum = w => js.filter(j => (j.who || 'both') === w).reduce((a, j) => a + jobPrice(j), 0);
   return `<div class="who-split">${WHO.map(w => `<div><span class="who who-${w}">${esc(whoName(w))}</span><b>${money(sum(w))}</b></div>`).join('')}</div>`;
 }
-function monthChecks(mk) {
-  const keys = Object.keys(S.checks).filter(k => k.startsWith(mk));
-  const total = keys.reduce((a, k) => a + checksSum(k), 0), n = keys.reduce((a, k) => a + S.checks[k].length, 0);
-  if (!n) return '';
-  return `<div class="checks-month"><b>Чеки за месяц</b><span>${n} шт · отдельно от заработка</span><strong>${money(total)}</strong></div>`;
-}
 function renderEarn() {
   if (!earnMonth) earnMonth = monthKey(Date.now());
   const mjobs = S.jobs.filter(j => monthKey(j.ts) === earnMonth);
@@ -882,7 +877,7 @@ function renderEarn() {
         `<div class="ecard"><span>В среднем за день</span><b>${money(days.length ? total / days.length : 0)}</b><small>${days.length} ${plural(days.length, 'день', 'дня', 'дней')}</small></div>`}
     </div>
     ${whoSplit(mjobs)}
-    ${monthChecks(earnMonth)}
+    ${checksBlock(earnMonth)}
     ${catCard(total, earnMonth)}
     ${noPrices ? `<div class="note">Цены услуг не заданы. Укажите их в ⚙ Настройки → «Цены услуг».</div>` : ''}
     <button class="btn primary full" id="btnXlsx" ${mjobs.length ? '' : 'disabled'}>Выгрузить в Excel за ${MONTHS_N[+earnMonth.slice(5) - 1]}</button>`;
@@ -898,6 +893,7 @@ function renderEarn() {
   }
   if (days.length) html += `<p class="hint center-hint">Нажмите на заявку, чтобы поменять её стоимость вручную</p>`;
   $('earnBox').innerHTML = html;
+  bindChecks(earnMonth, renderEarn);
 }
 
 function priceSheet(id) {
