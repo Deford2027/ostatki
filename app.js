@@ -1,5 +1,5 @@
 'use strict';
-const APP_VERSION = '1.8';
+const APP_VERSION = '1.9';
 window.addEventListener('error', e => {
   const t = document.getElementById('toast');
   if (t) { t.textContent = 'Ошибка: ' + (e.message || e); t.hidden = false; }
@@ -53,7 +53,7 @@ let earnMonth = null; // 'ГГГГ-ММ' в «Заработке»
 let form = emptyForm();
 
 function emptyForm() {
-  return { date: '', acc: '', works: {}, qty: {}, dopText: '', mat: { opt: '', adv: '', utpOut: '', utpIn: '' } };
+  return { date: '', who: 'both', acc: '', works: {}, qty: {}, dopText: '', mat: { opt: '', adv: '', utpOut: '', utpIn: '' } };
 }
 const clone = o => JSON.parse(JSON.stringify(o));
 function load() {
@@ -64,6 +64,7 @@ function load() {
   s.jobs = Array.isArray(s.jobs) ? s.jobs : [];
   s.receipts = Array.isArray(s.receipts) ? s.receipts : [];
   s.dayDistrict = s.dayDistrict || {};
+  s.checks = s.checks || {}; // { 'ГГГГ-ММ-ДД': [{ id, what, sum }] }
   s.plan = s.plan || {}; // { 'ГГГГ-ММ-ДД': { district, off, note } }
   s.settings = s.settings || {};
   const st = s.settings;
@@ -73,6 +74,7 @@ function load() {
   st.price = Object.assign({}, DEFAULT_SETTINGS.price, st.price);
   st.low = Object.assign({}, DEFAULT_SETTINGS.low, st.low);
   if (!Array.isArray(st.districts)) st.districts = DEFAULT_SETTINGS.districts.slice();
+  if (!Array.isArray(st.workers) || st.workers.length !== 2) st.workers = ['Тима', 'Женя'];
   for (const j of s.jobs) {
     if (!j.qty) j.qty = {};
     if (j.camQty && !j.qty.cam) j.qty.cam = j.camQty;
@@ -140,6 +142,8 @@ function dateLong(key) {
 const dateShort = ts => { const d = new Date(ts); return pad(d.getDate()) + '.' + pad(d.getMonth() + 1); };
 function shiftDay(key, d) { const [Y, M, D] = key.split('-').map(Number); return dayKey(new Date(Y, M - 1, D + d, 12).getTime()); }
 const jobDate = () => form.date || todayKey();
+const WHO = ['a', 'b', 'both'];
+const whoName = w => w === 'a' ? S.settings.workers[0] : w === 'b' ? S.settings.workers[1] : 'Вместе';
 const keyShort = key => key.slice(8, 10) + '.' + key.slice(5, 7);
 
 /* ---------- расчёты ---------- */
@@ -396,6 +400,7 @@ function buildJobForm() {
     form.date = k === todayKey() ? '' : k; syncJob(); syncHeader();
   });
   $('jobDateToday').onclick = () => { form.date = ''; syncJob(); syncHeader(); };
+  $('whoSeg').onclick = e => { const b = e.target.closest('[data-who]'); if (!b) return; form.who = b.dataset.who; syncJob(); };
   $('btnSave').onclick = saveJob;
   $('btnClear').onclick = () => { form = emptyForm(); editId = null; syncJob(); syncHeader(); $('acc').focus(); };
   $('btnCancelEdit').onclick = () => { form = emptyForm(); editId = null; syncJob(); syncHeader(); };
@@ -442,6 +447,7 @@ function syncJob(typing) {
   $('jobDate').classList.toggle('past', !isT);
   $('jobDateTxt').textContent = (isT ? 'Сегодня, ' : dk === shiftDay(todayKey(), -1) ? 'Вчера, ' : '') + dateLong(dk);
   $('jobDateWarn').hidden = isT;
+  $('whoSeg').innerHTML = WHO.map(w => `<button type="button" data-who="${w}" class="${(form.who || 'both') === w ? 'on' : ''}">${esc(whoName(w))}</button>`).join('');
   $('editBanner').hidden = !editId;
   if (editId) $('editAcc').textContent = (ed || {}).acc || '';
   $('btnSave').textContent = editId ? 'Сохранить изменения' : 'Сохранить в отчёт';
@@ -470,7 +476,7 @@ function saveJob() {
   const qty = {};
   for (const w of WORKS) if (w.qty && form.works[w.id]) qty[w.id] = qtyOf(form, w.id);
   const data = {
-    acc, works: Object.assign({}, form.works), qty,
+    acc, who: WHO.includes(form.who) ? form.who : 'both', works: Object.assign({}, form.works), qty,
     dopText: form.works.dop ? (form.dopText || '').trim() : '', mat,
   };
   let job;
@@ -487,7 +493,8 @@ function saveJob() {
   save();
   const wasEdit = !!editId;
   const keepDate = wasEdit ? '' : form.date; // несколько забытых заявок подряд — дата остаётся
-  form = emptyForm(); form.date = keepDate; editId = null; syncJob(); syncHeader();
+  const keepWho = wasEdit ? 'both' : form.who; // выбор работника остаётся до перезапуска
+  form = emptyForm(); form.date = keepDate; form.who = keepWho; editId = null; syncJob(); syncHeader();
   const when = k === todayKey() ? '' : ' за ' + keyShort(k);
   toast(wasEdit ? 'Изменения сохранены' : 'Сохранено в отчёт' + when + (districtOf(k) ? '' : ' · не забудьте выбрать район'));
   if (wasEdit) { histDay = k; showTab('hist'); }
@@ -579,9 +586,64 @@ function auditSheet() {
 }
 
 /* ---------- экран «История» ---------- */
+/* чеки дня: что купили и сколько — компенсация работникам, в доход не входит */
+let checksOpen = false;
+const checksSum = key => (S.checks[key] || []).reduce((a, c) => a + num(c.sum), 0);
+function checkRow(c) {
+  return `<div class="ch-row" data-cid="${c.id}"><input class="ch-what" value="${esc(c.what || '')}" placeholder="Что (заправка ГСМ)" autocomplete="off">
+    <input class="ch-sum-in" inputmode="numeric" value="${c.sum ? fmt(num(c.sum)) : ''}" placeholder="₽"><button type="button" class="dx ch-del" aria-label="Удалить">✕</button></div>`;
+}
+function checksBlock(key) {
+  const list = S.checks[key] || [];
+  return `<div class="checks${checksOpen ? ' open' : ''}" id="checks">
+    <div class="ch-head"><b>Чеки</b><span class="ch-cnt">${list.length ? list.length + ' шт' : 'нет'}</span>
+      <span class="ch-total" id="chTotal">${money(checksSum(key))}</span>
+      <button type="button" class="ch-gear" id="chGear" aria-label="Изменить чеки"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
+    </div>
+    ${!checksOpen && list.length ? `<div class="ch-view">${list.map(c => `<span>${esc(c.what || 'без названия')} — ${money(num(c.sum))}</span>`).join('')}</div>` : ''}
+    <div class="ch-body"${checksOpen ? '' : ' hidden'}>
+      <div id="chRows">${list.map(checkRow).join('')}</div>
+      <div class="ch-quick"><button type="button" data-qc="Заправка ГСМ">+ ГСМ</button><button type="button" data-qc="Расходники">+ Расходники</button><button type="button" data-qc="">+ Другое</button></div>
+      <p class="hint">Сумма чеков — то, что нужно доплатить работникам. В заработок не входит.</p>
+    </div></div>`;
+}
+function bindChecks(key) {
+  const box = $('checks'); if (!box) return;
+  const list = () => (S.checks[key] = S.checks[key] || []);
+  const upd = () => {
+    if (S.checks[key] && !S.checks[key].length) delete S.checks[key];
+    save(); $('chTotal').textContent = money(checksSum(key));
+  };
+  box.onclick = e => {
+    if (e.target.closest('#chGear')) {
+      if (checksOpen && S.checks[key]) { S.checks[key] = S.checks[key].filter(c => (c.what || '').trim() || num(c.sum)); upd(); }
+      checksOpen = !checksOpen; renderHist(); return;
+    }
+    const q = e.target.closest('[data-qc]');
+    if (q) {
+      const c = { id: uid(), what: q.dataset.qc, sum: 0 };
+      list().push(c); save();
+      $('chRows').insertAdjacentHTML('beforeend', checkRow(c));
+      const r = $('chRows').lastElementChild; (q.dataset.qc ? r.querySelector('.ch-sum-in') : r.querySelector('.ch-what')).focus();
+      box.querySelector('.ch-cnt').textContent = list().length + ' шт';
+      return;
+    }
+    const del = e.target.closest('.ch-del');
+    if (del) {
+      const row = del.closest('.ch-row'); S.checks[key] = list().filter(c => c.id !== row.dataset.cid); row.remove(); upd();
+      box.querySelector('.ch-cnt').textContent = (S.checks[key] || []).length ? S.checks[key].length + ' шт' : 'нет';
+    }
+  };
+  box.oninput = e => {
+    const row = e.target.closest('.ch-row'); if (!row) return;
+    const c = list().find(x => x.id === row.dataset.cid); if (!c) return;
+    if (e.target.classList.contains('ch-what')) c.what = e.target.value; else c.sum = num(e.target.value);
+    upd();
+  };
+}
 function jobItem(j, showDate) {
   return `<div class="item">
-    <div class="head"><span class="acc">${esc(j.acc)}</span><span class="time">${showDate ? dateShort(j.ts) + ' ' : ''}${timeStr(j.ts)}</span></div>
+    <div class="head"><span class="acc">${esc(j.acc)}</span><span class="who who-${j.who || 'both'}">${esc(whoName(j.who || 'both'))}</span><span class="time">${showDate ? dateShort(j.ts) + ' ' : ''}${timeStr(j.ts)}</span></div>
     <div class="txt">${esc(jobText(j))}</div>
     <div class="btns">
       <button class="link" data-copy="${j.id}">Копировать</button>
@@ -614,6 +676,7 @@ function renderHist() {
   let html = dayNav(histDay, 'day', js.length);
   html += `<label class="dist-row"><span>Район работы</span><select id="histDist"></select></label>`;
   if (S.plan[histDay]) html += `<div class="plan-note">План на этот день: ${esc(planLine(histDay))}</div>`;
+  html += checksBlock(histDay);
   if (js.length) {
     html += `<button class="btn primary full" id="btnDayReport" style="margin:0 0 10px">Скопировать отчёт за ${isT ? 'сегодня' : isY ? 'вчера' : 'день'} (${js.length})</button>`;
     if (sum) html += `<div class="day-sum">Расход за день: ${esc(sum)}</div>`;
@@ -622,6 +685,7 @@ function renderHist() {
     html += `<div class="empty-note">${S.jobs.length ? 'В этот день заявок нет' : 'Сохранённых заявок пока нет'}</div>`;
   }
   $('histList').innerHTML = html;
+  bindChecks(histDay);
   bindDistrictSelect($('histDist'), histDay, () => { renderHist(); syncHeader(); });
 }
 
@@ -786,6 +850,17 @@ const monthKey = ts => dayKey(ts).slice(0, 7);
 function monthTitle(mk) { const [Y, M] = mk.split('-').map(Number); return MONTHS_N[M - 1][0].toUpperCase() + MONTHS_N[M - 1].slice(1) + ' ' + Y; }
 function shiftMonth(mk, d) { const [Y, M] = mk.split('-').map(Number); const x = new Date(Y, M - 1 + d, 1); return x.getFullYear() + '-' + pad(x.getMonth() + 1); }
 
+function whoSplit(js) {
+  if (!js.some(j => j.who && j.who !== 'both')) return '';
+  const sum = w => js.filter(j => (j.who || 'both') === w).reduce((a, j) => a + jobPrice(j), 0);
+  return `<div class="who-split">${WHO.map(w => `<div><span class="who who-${w}">${esc(whoName(w))}</span><b>${money(sum(w))}</b></div>`).join('')}</div>`;
+}
+function monthChecks(mk) {
+  const keys = Object.keys(S.checks).filter(k => k.startsWith(mk));
+  const total = keys.reduce((a, k) => a + checksSum(k), 0), n = keys.reduce((a, k) => a + S.checks[k].length, 0);
+  if (!n) return '';
+  return `<div class="checks-month"><b>Чеки за месяц</b><span>${n} шт · отдельно от заработка</span><strong>${money(total)}</strong></div>`;
+}
 function renderEarn() {
   if (!earnMonth) earnMonth = monthKey(Date.now());
   const mjobs = S.jobs.filter(j => monthKey(j.ts) === earnMonth);
@@ -806,6 +881,8 @@ function renderEarn() {
       ${isCur ? `<div class="ecard"><span>Сегодня</span><b>${money(today)}</b><small>${tjobs.length} ${plural(tjobs.length, 'заявка', 'заявки', 'заявок')}</small></div>` :
         `<div class="ecard"><span>В среднем за день</span><b>${money(days.length ? total / days.length : 0)}</b><small>${days.length} ${plural(days.length, 'день', 'дня', 'дней')}</small></div>`}
     </div>
+    ${whoSplit(mjobs)}
+    ${monthChecks(earnMonth)}
     ${catCard(total, earnMonth)}
     ${noPrices ? `<div class="note">Цены услуг не заданы. Укажите их в ⚙ Настройки → «Цены услуг».</div>` : ''}
     <button class="btn primary full" id="btnXlsx" ${mjobs.length ? '' : 'disabled'}>Выгрузить в Excel за ${MONTHS_N[+earnMonth.slice(5) - 1]}</button>`;
@@ -925,6 +1002,10 @@ function settingsSheet() {
     <p class="hint">Из них считается стоимость заявки во вкладке «Заработок». Для услуг с количеством — цена за штуку. В отчёт за день цены не попадают.</p>
     ${WORKS.map(w => `<div class="tpl"><span>${esc(w.name)}${w.qty ? ' <small>за шт</small>' : ''}</span><input data-price="${w.id}" inputmode="numeric" value="${fmt(num(S.settings.price[w.id]))}"></div>`).join('')}
 
+    <div class="group-title">Работники</div>
+    <div class="tpl"><span>Первый</span><input data-worker="0" value="${esc(S.settings.workers[0])}" autocomplete="off"></div>
+    <div class="tpl"><span>Второй</span><input data-worker="1" value="${esc(S.settings.workers[1])}" autocomplete="off"></div>
+
     <div class="group-title">Районы работы</div>
     <div id="distList">${S.settings.districts.map(distRow).join('')}</div>
     <button class="btn full" id="sAddDist" style="margin-top:4px">＋ Добавить район</button>
@@ -952,6 +1033,7 @@ function settingsSheet() {
       b.querySelectorAll('[data-low]').forEach(i => (S.settings.low[i.dataset.low] = num(i.value)));
       const ds = []; b.querySelectorAll('[data-dist]').forEach(i => { const v = i.value.trim(); if (v && !ds.includes(v)) ds.push(v); });
       S.settings.districts = ds;
+      b.querySelectorAll('[data-worker]').forEach(i => (S.settings.workers[+i.dataset.worker] = i.value.trim() || ['Тима', 'Женя'][+i.dataset.worker]));
       save(); closeSheet(); syncHeader(); renderAll(); toast('Настройки сохранены');
     };
     $('sReset').onclick = () => b.querySelectorAll('[data-tpl]').forEach(i => (i.value = DEFAULT_SETTINGS.tpl[i.dataset.tpl]));
@@ -1040,7 +1122,7 @@ function init() {
     if (d.edit) {
       const j = S.jobs.find(x => x.id === d.edit);
       editId = j.id;
-      form = { date: dayKey(j.ts), acc: j.acc, works: Object.assign({}, j.works), qty: Object.assign({}, j.qty), dopText: j.dopText || '',
+      form = { date: dayKey(j.ts), who: j.who || 'both', acc: j.acc, works: Object.assign({}, j.works), qty: Object.assign({}, j.qty), dopText: j.dopText || '',
         mat: MATS.reduce((a, m) => { a[m.id] = j.mat[m.id] ? fmt(j.mat[m.id]) : ''; return a; }, {}) };
       showTab('job');
     }

@@ -312,3 +312,33 @@ input[type=range]::-moz-range-thumb{width:26px;height:26px;border-radius:50%;bac
 .pchip.add{border-style:dashed;color:var(--accent)}
 .bottom button{font-size:10.5px}
 .bottom button i svg{display:block;margin:1px auto}
+
+/* кто работает */
+.who-seg{margin-top:0}
+.who{flex:none;font-size:12px;font-weight:700;padding:2px 8px;border-radius:999px;background:var(--chip);color:var(--muted);border:1px solid var(--line)}
+.who-a{background:#dcfce7;color:#166534;border-color:#bbf7d0}
+.who-b{background:#ffedd5;color:#9a3412;border-color:#fed7aa}
+.item .head .who{margin-left:auto;margin-right:8px}
+.who-split{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-bottom:10px}
+.who-split>div{background:var(--card);border:1.5px solid var(--line);border-radius:12px;padding:8px;display:flex;flex-direction:column;align-items:flex-start;gap:4px}
+.who-split b{font-size:15px;white-space:nowrap}
+
+/* чеки */
+.checks{background:var(--card);border:1.5px solid var(--line);border-radius:var(--r);padding:8px 8px 8px 12px;margin-bottom:10px}
+.ch-head{display:flex;align-items:center;gap:8px}
+.ch-head b{font-size:16px}
+.ch-cnt{color:var(--muted);font-size:13px}
+.ch-total{margin-left:auto;font-weight:750;font-size:17px;white-space:nowrap}
+.ch-gear{flex:none;width:44px;height:44px;border-radius:12px;border:1.5px solid var(--line);background:var(--chip);color:var(--muted);display:grid;place-items:center}
+.checks.open .ch-gear{background:var(--accent);border-color:var(--accent);color:#fff}
+.ch-view{display:flex;flex-direction:column;gap:2px;margin-top:6px;font-size:14px;color:var(--muted)}
+.ch-body{margin-top:10px}
+.ch-row{display:flex;gap:6px;margin-bottom:6px}
+.ch-row .ch-what{flex:1;min-width:0}
+.ch-row .ch-sum-in{width:96px;flex:none;text-align:right}
+.ch-row .dx{width:44px}
+.ch-quick{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0}
+.ch-quick button{padding:9px 12px;border-radius:999px;border:1.5px dashed var(--line);background:var(--chip);font-weight:600;color:var(--accent)}
+.checks-month{display:grid;grid-template-columns:1fr auto;align-items:center;background:var(--card);border:1.5px dashed var(--line);border-radius:12px;padding:10px 12px;margin-bottom:10px}
+.checks-month span{grid-column:1;font-size:13px;color:var(--muted)}
+.checks-month strong{grid-row:1/3;grid-column:2;font-size:18px}
