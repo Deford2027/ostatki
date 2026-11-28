@@ -1,5 +1,5 @@
 'use strict';
-const APP_VERSION = '1.7';
+const APP_VERSION = '1.8';
 window.addEventListener('error', e => {
   const t = document.getElementById('toast');
   if (t) { t.textContent = 'Ошибка: ' + (e.message || e); t.hidden = false; }
@@ -64,6 +64,7 @@ function load() {
   s.jobs = Array.isArray(s.jobs) ? s.jobs : [];
   s.receipts = Array.isArray(s.receipts) ? s.receipts : [];
   s.dayDistrict = s.dayDistrict || {};
+  s.plan = s.plan || {}; // { 'ГГГГ-ММ-ДД': { district, off, note } }
   s.settings = s.settings || {};
   const st = s.settings;
   if (st.tpl && !st.tplV2) for (const k in OLD_TPL) if (st.tpl[k] === OLD_TPL[k]) delete st.tpl[k];
@@ -202,6 +203,8 @@ const jobDays = () => [...new Set(S.jobs.map(j => dayKey(j.ts)))].sort();
 /* ---------- район работы ---------- */
 function districtOf(key) {
   if (S.dayDistrict[key]) return S.dayDistrict[key];
+  const pl = S.plan[key];
+  if (pl && pl.district) return pl.district; // запланированный район подставляется сам
   return key === todayKey() ? (S.lastDistrict || '') : '';
 }
 function setDistrict(key, v) {
@@ -610,6 +613,7 @@ function renderHist() {
   const isT = histDay === todayKey(), isY = histDay === dayKey(Date.now() - 864e5);
   let html = dayNav(histDay, 'day', js.length);
   html += `<label class="dist-row"><span>Район работы</span><select id="histDist"></select></label>`;
+  if (S.plan[histDay]) html += `<div class="plan-note">План на этот день: ${esc(planLine(histDay))}</div>`;
   if (js.length) {
     html += `<button class="btn primary full" id="btnDayReport" style="margin:0 0 10px">Скопировать отчёт за ${isT ? 'сегодня' : isY ? 'вчера' : 'день'} (${js.length})</button>`;
     if (sum) html += `<div class="day-sum">Расход за день: ${esc(sum)}</div>`;
@@ -621,30 +625,47 @@ function renderHist() {
   bindDistrictSelect($('histDist'), histDay, () => { renderHist(); syncHeader(); });
 }
 
-// календарь: рабочие дни (есть заявки) подсвечены, будущее недоступно
-function calendarSheet(cur, title, onPick) {
-  let mk = cur.slice(0, 7);
+// сетка месяца: рабочие дни (есть заявки) — синие, запланированные — фиолетовые
+const WD_SHORT = ['Пн','Вт','Ср','Чт','Пт','Сб','Вс'];
+const shortName = t => t.length > 6 ? t.slice(0, 5) + '…' : t;
+function calCells(mk, o) {
   const counts = {};
   for (const j of S.jobs) { const k = dayKey(j.ts); counts[k] = (counts[k] || 0) + 1; }
-  const draw = () => {
-    const [Y, M] = mk.split('-').map(Number), today = todayKey();
-    const first = new Date(Y, M - 1, 1), lead = (first.getDay() + 6) % 7, dim = new Date(Y, M, 0).getDate();
-    let cells = '';
-    for (let i = 0; i < lead; i++) cells += '<span></span>';
-    let work = 0;
-    for (let d = 1; d <= dim; d++) {
-      const k = `${Y}-${pad(M)}-${pad(d)}`, n = counts[k] || 0, fut = k > today;
-      if (n) work++;
-      cells += `<button class="cd${n ? ' work' : ''}${k === today ? ' today' : ''}${k === cur ? ' sel' : ''}" data-k="${k}" ${fut ? 'disabled' : ''}>
-        ${d}${n ? `<i>${n}</i>` : ''}</button>`;
+  const [Y, M] = mk.split('-').map(Number), today = todayKey();
+  const lead = (new Date(Y, M - 1, 1).getDay() + 6) % 7, dim = new Date(Y, M, 0).getDate();
+  let cells = '', work = 0, planned = 0;
+  for (let i = 0; i < lead; i++) cells += '<span></span>';
+  for (let d = 1; d <= dim; d++) {
+    const k = `${Y}-${pad(M)}-${pad(d)}`, n = counts[k] || 0, pl = S.plan[k], fut = k > today;
+    if (n) work++;
+    if (pl) planned++;
+    let cls = 'cd';
+    if (n) cls += ' work'; else if (pl) cls += pl.off ? ' plan off' : ' plan';
+    if (k === today) cls += ' today';
+    if (k === o.cur) cls += ' sel';
+    if (fut) cls += ' fut';
+    let label = '';
+    if (o.names) {
+      const nm = n ? (S.dayDistrict[k] || (pl && pl.district) || '') : pl ? (pl.off ? 'вых' : pl.district || 'план') : '';
+      if (nm) label = `<em>${esc(shortName(nm))}</em>`;
     }
+    cells += `<button class="${cls}" data-k="${k}" ${fut && !o.future ? 'disabled' : ''}>${d}${n ? `<i>${n}</i>` : ''}${label}</button>`;
+  }
+  return { cells, work, planned };
+}
+const calLegend = (work, planned) => `<p class="hint cal-legend"><span class="lg lg-work"></span> рабочий день (цифра — заявок)
+  <span class="lg lg-plan"></span> план${work != null ? ` · рабочих дней: ${work}` : ''}${planned != null ? ` · в плане: ${planned}` : ''}</p>`;
+
+function calendarSheet(cur, title, onPick) {
+  let mk = cur.slice(0, 7);
+  const draw = () => {
+    const today = todayKey(), c = calCells(mk, { cur });
     const canNext = shiftMonth(mk, 1) <= today.slice(0, 7);
     $('calBody').innerHTML = `<div class="cal-head">
         <button class="dn-arrow" data-m="-1">‹</button><b>${monthTitle(mk)}</b>
         <button class="dn-arrow" data-m="1" ${canNext ? '' : 'disabled'}>›</button></div>
-      <div class="cal-wd">${['Пн','Вт','Ср','Чт','Пт','Сб','Вс'].map(w => `<span>${w}</span>`).join('')}</div>
-      <div class="cal-grid">${cells}</div>
-      <p class="hint cal-legend"><span class="lg-work"></span> рабочий день (цифра — заявок) · за месяц рабочих дней: ${work}</p>`;
+      <div class="cal-wd">${WD_SHORT.map(w => `<span>${w}</span>`).join('')}</div>
+      <div class="cal-grid">${c.cells}</div>${calLegend(c.work)}`;
   };
   openSheet(`<h2>${esc(title)}</h2><div id="calBody"></div>
     <button class="btn full" id="calToday">Сегодня</button>`, b => {
@@ -656,6 +677,79 @@ function calendarSheet(cur, title, onPick) {
       if (k) { closeSheet(); onPick(k); }
     };
   });
+}
+
+/* ---------- экран «План» ---------- */
+let planMonth = null;
+function planLine(k) {
+  const pl = S.plan[k];
+  if (!pl) return '';
+  return (pl.off ? 'выходной' : pl.district || 'без района') + (pl.note ? ' — ' + pl.note : '');
+}
+function renderPlan() {
+  const today = todayKey();
+  if (!planMonth) planMonth = today.slice(0, 7);
+  const c = calCells(planMonth, { future: true, names: true });
+  let html = `<div class="daynav">
+      <button class="dn-arrow" id="pPrev">‹</button>
+      <div class="dn-title static"><b>${monthTitle(planMonth)}</b><small>в плане дней: ${c.planned}</small></div>
+      <button class="dn-arrow" id="pNext">›</button>
+    </div>
+    <div class="plan-cal">
+      <div class="cal-wd">${WD_SHORT.map(w => `<span>${w}</span>`).join('')}</div>
+      <div class="cal-grid">${c.cells}</div>
+    </div>
+    ${calLegend(null, null)}
+    <p class="hint center-hint">Нажмите на день, чтобы запланировать район</p>
+    <div class="group-title">Ближайшие 7 дней</div><div class="elist">`;
+  for (let i = 0; i < 7; i++) {
+    const k = shiftDay(today, i), [Y, M, D] = k.split('-').map(Number), wd = WD[new Date(Y, M - 1, D).getDay()];
+    const line = planLine(k), pl = S.plan[k];
+    html += `<button class="erow prow7" data-k="${k}"><span class="pd${i === 0 ? ' t' : ''}">${wd}<b>${keyShort(k)}</b></span>
+      <span class="etxt ${pl ? (pl.off ? 'off' : 'pl') : 'none'}">${line ? esc(line) : 'не запланировано'}</span><span class="chev">›</span></button>`;
+  }
+  html += `</div><button class="btn full" id="btnPlanCopy">Скопировать план на неделю</button>`;
+  $('planBox').innerHTML = html;
+}
+function planSheet(k) {
+  const pl = S.plan[k] || {}, worked = jobsOfDay(k).length;
+  let sel = pl.off ? '__off' : (pl.district || '');
+  const list = S.settings.districts.slice();
+  if (pl.district && !list.includes(pl.district)) list.push(pl.district);
+  const chips = () => list.map(d => `<button type="button" class="pchip${sel === d ? ' on' : ''}" data-d="${esc(d)}">${esc(d)}</button>`).join('') +
+    `<button type="button" class="pchip off${sel === '__off' ? ' on' : ''}" data-d="__off">Выходной</button>
+     <button type="button" class="pchip add" data-d="__add">＋ Район</button>`;
+  openSheet(`<h2>${esc(dayTitle(k) === 'Сегодня' || dayTitle(k) === 'Вчера' ? dayTitle(k) + ', ' + dateLong(k) : dateLong(k))}</h2>
+    ${worked ? `<p class="hint">В этот день уже есть заявки: ${worked}. Район в отчёте — «${esc(districtOf(k) || 'не выбран')}».</p>` : '<p class="hint">Где планируете работать?</p>'}
+    <div class="pchips" id="pChips">${chips()}</div>
+    <label class="field"><span>Заметка (по желанию)</span><input id="pNote" autocomplete="off" value="${esc(pl.note || '')}" placeholder="например, 3 подключения + камера"></label>
+    <div class="actions"><button class="btn ghost" id="pDel" ${S.plan[k] ? '' : 'disabled'}>Убрать план</button>
+    <button class="btn primary" id="pSave">Сохранить</button></div>`, () => {
+    $('pChips').onclick = e => {
+      const b = e.target.closest('[data-d]'); if (!b) return;
+      if (b.dataset.d === '__add') {
+        const note = $('pNote').value;
+        return addDistrictSheet(name => { S.plan[k] = { district: name, note: note.trim() }; save(); renderAll(); planSheet(k); }, () => planSheet(k));
+      }
+      sel = sel === b.dataset.d ? '' : b.dataset.d;
+      $('pChips').innerHTML = chips();
+    };
+    $('pDel').onclick = () => { delete S.plan[k]; save(); closeSheet(); renderAll(); toast('План убран'); };
+    $('pSave').onclick = () => {
+      const note = $('pNote').value.trim();
+      if (!sel && !note) { delete S.plan[k]; }
+      else S.plan[k] = sel === '__off' ? { off: true, note } : { district: sel, note };
+      save(); closeSheet(); renderAll(); syncHeader(); toast('План сохранён');
+    };
+  });
+}
+function planWeekText() {
+  const today = todayKey(), lines = [];
+  for (let i = 0; i < 7; i++) {
+    const k = shiftDay(today, i), [Y, M, D] = k.split('-').map(Number);
+    lines.push(`${WD[new Date(Y, M - 1, D).getDay()]} ${keyShort(k)} — ${planLine(k) || '—'}`);
+  }
+  return lines.join('\n');
 }
 
 function dayReportText(key) {
@@ -888,7 +982,7 @@ function importSheet() {
 }
 
 /* ---------- навигация ---------- */
-const TITLES = { job: 'Район работы', stock: 'Склад', hist: 'История', earn: 'Заработок' };
+const TITLES = { job: 'Район работы', stock: 'Склад', hist: 'История', plan: 'План', earn: 'Заработок' };
 function syncHeader() {
   const onJob = tab === 'job';
   $('title').hidden = onJob;
@@ -910,6 +1004,7 @@ function renderAll() {
   if (tab === 'stock') renderStock();
   if (tab === 'hist') renderHist();
   if (tab === 'earn') renderEarn();
+  if (tab === 'plan') renderPlan();
 }
 
 function init() {
@@ -957,6 +1052,13 @@ function init() {
         save(); renderHist(); toast('Заявка удалена');
       });
     }
+  };
+  $('planBox').onclick = e => {
+    const t = e.target.closest('button'); if (!t) return;
+    if (t.id === 'pPrev') { planMonth = shiftMonth(planMonth, -1); renderPlan(); }
+    else if (t.id === 'pNext') { planMonth = shiftMonth(planMonth, 1); renderPlan(); }
+    else if (t.id === 'btnPlanCopy') copy(planWeekText()).then(ok => toast(ok ? 'План скопирован' : 'Не удалось скопировать'));
+    else if (t.dataset.k) planSheet(t.dataset.k);
   };
   $('earnBox').onclick = e => {
     const t = e.target.closest('button'); if (!t) return;
