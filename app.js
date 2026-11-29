@@ -1,5 +1,5 @@
 'use strict';
-const APP_VERSION = '1.32';
+const APP_VERSION = '1.33';
 window.addEventListener('error', e => {
   const t = document.getElementById('toast');
   if (t) { t.textContent = 'Ошибка: ' + (e.message || e); t.hidden = false; }
@@ -1356,13 +1356,13 @@ function buildMonthXlsx(mk) {
     for (const j of jobsOfDay(d)) {
       const p = jobPrice(j); total += p;
       if (!first) first = r; last = r;
-      rows.push([r++, [{ c: 'A', t: 'n', v: p, s: 2 }, { c: 'B', t: 's', v: isKalym(j) ? 'калым' : (j.acc || '').trim(), s: 2 }, { c: 'C', t: 's', v: jobText(Object.assign({}, j, { acc: '' })), s: 2 }]]);
+      rows.push([r++, [{ c: 'A', t: 'n', v: p, s: 2 }, { c: 'B', t: 's', v: whoName(j.who || 'both'), s: 2 }, { c: 'C', t: 's', v: isKalym(j) ? 'калым' : (j.acc || '').trim(), s: 2 }, { c: 'D', t: 's', v: jobText(Object.assign({}, j, { acc: '' })), s: 2 }]]);
     }
     r += 2;
   }
   const title = `Итого за ${MONTHS_N[+mk.slice(5) - 1]} ${mk.slice(0, 4)}`;
   rows.unshift([1, [{ c: 'A', t: 'f', f: first ? `SUM(A${first}:A${last})` : '0', v: total, s: 3 }, { c: 'B', t: 's', v: title, s: 3 }]]);
-  return packXlsx(`Отчёты ${MONTHS_N[+mk.slice(5) - 1]} ${mk.slice(2, 4)}`, rows, [12, 16, 95]);
+  return packXlsx(`Отчёты ${MONTHS_N[+mk.slice(5) - 1]} ${mk.slice(2, 4)}`, rows, [12, 12, 16, 95]);
 }
 // стили: 1 — дд.мм, 2 — обычный, 3 — жирный, 4 — дд.мм.гггг
 function packXlsx(sheetName, rows, cols) {
