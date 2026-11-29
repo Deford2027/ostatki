@@ -432,20 +432,25 @@ input[type=range]::-moz-range-thumb{width:26px;height:26px;border-radius:50%;bac
 .slide-hit.drag input[type=range]::-webkit-slider-thumb{transform:scale(1.25);box-shadow:0 0 0 8px color-mix(in srgb,var(--accent) 25%,transparent)}
 
 /* ГСМ: недолив / перелив */
-.fu-row{display:grid;grid-template-columns:1fr auto;gap:6px;padding-bottom:8px;margin-bottom:8px;border-bottom:1px dashed var(--line)}
-.fu-row .fu-date{grid-column:1/3;padding:10px;min-width:0}
+.fu-form{display:grid;gap:8px;margin-top:10px;padding-bottom:4px}
+.fu-form #fuDate{padding:10px;min-width:0}
 .fu-kind{display:flex;border:1.5px solid var(--line);border-radius:12px;overflow:hidden}
-.fu-kind button{flex:1;padding:10px 12px;border:0;background:var(--chip);color:var(--muted);font-weight:650;font-size:15px}
+.fu-kind button{flex:1;padding:11px 12px;border:0;background:var(--chip);color:var(--muted);font-weight:650;font-size:15px}
 .fu-kind button[data-k=under].on{background:#e5484d;color:#fff}
 .fu-kind button[data-k=over].on{background:#2f9e6a;color:#fff}
-.fu-line{display:flex;gap:6px}
-.fu-l{display:flex;align-items:center;gap:4px}
-.fu-l input{width:72px;text-align:right}
+.fu-line{display:flex;gap:8px;align-items:center}
+.fu-l{display:flex;align-items:center;gap:6px;flex:1;min-width:0}
+.fu-l input{flex:1;min-width:0;text-align:right;font-size:20px;font-weight:700}
 .fu-l span{color:var(--muted)}
-.fu-row .dx{width:44px}
+.fu-line .btn{flex:none;padding-left:22px;padding-right:22px}
 .fu-total.under{color:#e5484d}
 .fu-total.over{color:#2f9e6a}
 .fu-tag{font-style:normal;font-weight:600}
 .fu-tag.under{color:#e5484d}
 .fu-tag.over{color:#2f9e6a}
 .fuel{margin-top:10px}
+.fu-all{display:block;margin:6px 0 0;padding:4px 0}
+.fu-list{display:flex;flex-direction:column}
+.fu-item{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 0;border-bottom:1px dashed var(--line);font-size:16px}
+.fu-item .dx{width:40px;height:40px}
+.fu-item b{font-weight:600}

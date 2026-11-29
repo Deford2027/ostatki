@@ -1,5 +1,5 @@
 'use strict';
-const APP_VERSION = '1.26';
+const APP_VERSION = '1.27';
 window.addEventListener('error', e => {
   const t = document.getElementById('toast');
   if (t) { t.textContent = 'Ошибка: ' + (e.message || e); t.hidden = false; }
@@ -849,67 +849,64 @@ function fuelNetText(key) {
   const n = fuelNet(key);
   return n > 0 ? 'перелив ' + litres(n) : n < 0 ? 'недолив ' + litres(n) : '0 л';
 }
-function fuelRow(f, mk) {
-  const [Y, M] = mk.split('-').map(Number), last = `${mk}-${pad(new Date(Y, M, 0).getDate())}`;
-  return `<div class="fu-row" data-fid="${f.id}">
-    <input type="date" class="fu-date" value="${esc(f.date || '')}" min="${mk}-01" max="${last}">
-    <div class="fu-kind"><button type="button" data-k="under" class="${f.kind === 'under' ? 'on' : ''}">Недолив</button><button type="button" data-k="over" class="${f.kind === 'over' ? 'on' : ''}">Перелив</button></div>
-    <div class="fu-line"><label class="fu-l"><input class="fu-l-in" inputmode="decimal" value="${num(f.l) ? fmt(num(f.l)) : ''}" placeholder="0"><span>л</span></label>
-    <button type="button" class="dx fu-del" aria-label="Удалить">✕</button></div></div>`;
-}
+let fuelKind = 'under';   // что выбрано в форме добавления (держится, пока открыто приложение)
+const fuelTag = f => `<span>${f.date ? `<b>${keyShort(f.date)}</b> ` : ''}<i class="fu-tag ${f.kind}">${f.kind === 'over' ? 'перелив' : 'недолив'}</i> ${litres(num(f.l))}</span>`;
+const fuelCnt = c => c ? c + ' ' + plural(c, 'запись', 'записи', 'записей') : 'нет';
+const FUEL_SHOW = 3;
 function fuelBlock(key) {
-  const list = fuelList(key), n = fuelNet(key);
+  const list = sortChecks(fuelList(key)), n = fuelNet(key);
+  const [Y, M] = key.split('-').map(Number), last = `${key}-${pad(new Date(Y, M, 0).getDate())}`;
+  const tail = list.slice(-FUEL_SHOW);
   return `<div class="checks fuel${fuelOpen ? ' open' : ''}" id="fuel">
-    <div class="ch-head"><b>ГСМ</b><span class="ch-cnt" id="fuCnt">${list.length ? list.length + ' ' + plural(list.length, 'запись', 'записи', 'записей') : 'нет'}</span>
-      <span class="ch-total fu-total ${n > 0 ? 'over' : n < 0 ? 'under' : ''}" id="fuTotal">${fuelNetText(key)}</span>
-      <button type="button" class="ch-gear" id="fuGear" aria-label="Изменить ГСМ"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg></button>
+    <div class="ch-head"><b>ГСМ</b><span class="ch-cnt">${fuelCnt(list.length)}</span>
+      <span class="ch-total fu-total ${n > 0 ? 'over' : n < 0 ? 'under' : ''}">${fuelNetText(key)}</span>
+      <button type="button" class="ch-gear" id="fuGear" aria-label="Добавить ГСМ"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></button>
     </div>
-    ${!fuelOpen && list.length ? `<div class="ch-view">${sortChecks(list).map(f => `<span>${f.date ? `<b>${keyShort(f.date)}</b> ` : ''}<i class="fu-tag ${f.kind}">${f.kind === 'over' ? 'перелив' : 'недолив'}</i> ${litres(num(f.l))}</span>`).join('')}</div>` : ''}
-    <div class="ch-body"${fuelOpen ? '' : ' hidden'}>
-      <div id="fuRows">${sortChecks(list).map(f => fuelRow(f, key)).join('')}</div>
-      <div class="ch-quick"><button type="button" data-qf="under">+ Недолив</button><button type="button" data-qf="over">+ Перелив</button></div>
-      <p class="hint">Недолив и перелив по топливной карте за месяц. Итог = перелив − недолив.</p>
-    </div></div>`;
+    ${fuelOpen ? `<div class="fu-form">
+      <input type="date" id="fuDate" value="${checkDefaultDate(key)}" min="${key}-01" max="${last}">
+      <div class="fu-kind" id="fuKind"><button type="button" data-k="under" class="${fuelKind === 'under' ? 'on' : ''}">Недолив</button><button type="button" data-k="over" class="${fuelKind === 'over' ? 'on' : ''}">Перелив</button></div>
+      <div class="fu-line"><label class="fu-l"><input id="fuL" inputmode="numeric" placeholder="0" autocomplete="off"><span>л</span></label>
+      <button type="button" class="btn primary" id="fuAdd">Добавить</button></div>
+    </div>` : ''}
+    ${tail.length ? `<div class="ch-view">${tail.map(fuelTag).join('')}</div>` : ''}
+    ${list.length > FUEL_SHOW || (list.length && fuelOpen) ? `<button type="button" class="link fu-all" id="fuAll">Смотреть все${list.length > FUEL_SHOW ? ' (' + list.length + ')' : ''}</button>` : ''}
+  </div>`;
+}
+function fuelAllSheet(key, rerender) {
+  const draw = () => {
+    const list = sortChecks(fuelList(key)), n = fuelNet(key);
+    openSheet(`<h2>ГСМ · ${esc(monthTitle(key))}</h2>
+      <p class="hint">Итог: <b class="fu-total ${n > 0 ? 'over' : n < 0 ? 'under' : ''}">${fuelNetText(key)}</b> · ${fuelCnt(list.length)}</p>
+      ${list.length ? `<div class="fu-list">${list.map(f => `<div class="fu-item">${fuelTag(f)}<button type="button" class="dx" data-fdel="${f.id}" aria-label="Удалить">✕</button></div>`).join('')}</div>` : '<p class="hint">Записей нет</p>'}
+      <button class="btn full" id="fuClose" style="margin-top:10px">Закрыть</button>`, bd => {
+      bd.querySelector('#fuClose').onclick = closeSheet;
+      bd.onclick = e => {
+        const d = e.target.closest('[data-fdel]'); if (!d) return;
+        S.fuel[key] = fuelList(key).filter(f => f.id !== d.dataset.fdel);
+        if (!S.fuel[key].length) delete S.fuel[key];
+        save(); rerender(); draw();
+      };
+    });
+  };
+  draw();
 }
 function bindFuel(key, rerender) {
   const box = $('fuel'); if (!box) return;
-  const list = () => (S.fuel[key] = S.fuel[key] || []);
-  const upd = () => {
-    if (S.fuel[key] && !S.fuel[key].length) delete S.fuel[key];
-    save();
-    const n = fuelNet(key), t = $('fuTotal'); t.textContent = fuelNetText(key);
-    t.classList.toggle('over', n > 0); t.classList.toggle('under', n < 0);
-    const c = fuelList(key).length; $('fuCnt').textContent = c ? c + ' ' + plural(c, 'запись', 'записи', 'записей') : 'нет';
-  };
   box.onclick = e => {
-    if (e.target.closest('#fuGear')) {
-      if (fuelOpen && S.fuel[key]) { S.fuel[key] = S.fuel[key].filter(f => num(f.l)); upd(); }
-      fuelOpen = !fuelOpen; rerender(); return;
-    }
-    const q = e.target.closest('[data-qf]');
-    if (q) {
-      const f = { id: uid(), date: checkDefaultDate(key), kind: q.dataset.qf, l: 0 };
-      list().push(f); upd();
-      $('fuRows').insertAdjacentHTML('beforeend', fuelRow(f, key));
-      $('fuRows').lastElementChild.querySelector('.fu-l-in').focus();
-      return;
-    }
+    if (e.target.closest('#fuGear')) { fuelOpen = !fuelOpen; rerender(); if (fuelOpen) setTimeout(() => $('fuL') && $('fuL').focus(), 50); return; }
+    if (e.target.closest('#fuAll')) return fuelAllSheet(key, rerender);
     const k = e.target.closest('[data-k]');
-    if (k) {
-      const row = k.closest('.fu-row'), f = list().find(x => x.id === row.dataset.fid); if (!f) return;
-      f.kind = k.dataset.k; row.querySelectorAll('[data-k]').forEach(b => b.classList.toggle('on', b === k)); upd(); return;
+    if (k) { fuelKind = k.dataset.k; box.querySelectorAll('[data-k]').forEach(b => b.classList.toggle('on', b === k)); return; }
+    if (e.target.closest('#fuAdd')) {
+      const l = Math.abs(num($('fuL').value));
+      if (!l) { toast('Введите литры'); $('fuL').focus(); return; }
+      const date = $('fuDate').value || checkDefaultDate(key);
+      (S.fuel[key] = S.fuel[key] || []).push({ id: uid(), date, kind: fuelKind, l });
+      save(); fuelOpen = false; rerender();
+      toast((fuelKind === 'over' ? 'Перелив ' : 'Недолив ') + litres(l) + ' записан');
     }
-    const del = e.target.closest('.fu-del');
-    if (del) { const row = del.closest('.fu-row'); S.fuel[key] = list().filter(f => f.id !== row.dataset.fid); row.remove(); upd(); }
   };
-  box.onchange = e => box.oninput(e);
-  box.oninput = e => {
-    const row = e.target.closest('.fu-row'); if (!row) return;
-    const f = list().find(x => x.id === row.dataset.fid); if (!f) return;
-    if (e.target.classList.contains('fu-date')) f.date = e.target.value;
-    else if (e.target.classList.contains('fu-l-in')) f.l = Math.abs(num(e.target.value));
-    upd();
-  };
+  box.onkeydown = e => { if (e.key === 'Enter' && e.target.id === 'fuL') $('fuAdd').click(); };
 }
 function jobItem(j, showDate) {
   return `<div class="item">
