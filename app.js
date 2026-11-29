@@ -1,5 +1,5 @@
 'use strict';
-const APP_VERSION = '1.19';
+const APP_VERSION = '1.20';
 window.addEventListener('error', e => {
   const t = document.getElementById('toast');
   if (t) { t.textContent = 'Ошибка: ' + (e.message || e); t.hidden = false; }
@@ -399,7 +399,13 @@ function buildJobForm() {
       else { form.works[id] = true; if (W().find(w => w.id === id).qty) form.qty[id] = 1; }
       if (id === 'dop' && form.works.dop) setTimeout(() => $('dopText').focus(), 50);
     } else return;
-    if (id === 'cam' && !was && form.works.cam) $('mat_utpOut').classList.add('open');  // камера → сразу уличная
+    if (id === 'cam') {
+      if (!was && form.works.cam) $('mat_utpOut').classList.add('open');  // камера → сразу уличная
+      // стандарт уличной: 1 камера – 20 м, 2 – 45 м; ручное число не трогаем
+      const CAM_UTP = { 0: 0, 1: 20, 2: 45 }, cur = num(form.mat.utpOut);
+      const n = form.works.cam ? qtyOf(form, 'cam') : 0;
+      if (Object.values(CAM_UTP).includes(cur) && n in CAM_UTP) form.mat.utpOut = CAM_UTP[n] ? String(CAM_UTP[n]) : '';
+    }
     syncJob();
   };
   document.querySelectorAll('#tab-job .stepper').forEach(st => {
