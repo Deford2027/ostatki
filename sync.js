@@ -1,8 +1,9 @@
 'use strict';
-/* Синхронизация Ачотов между телефонами: та же база Supabase, что у Дневника, отдельная запись «achoty».
+/* Синхронизация Ачотов между телефонами: Яндекс Облако (функция cloud/fn + YDB), работает без VPN.
+   Сервер повторяет нужную часть API Supabase, поэтому код слияния тот же, что у Дневника.
    Ключ ниже публичный: без входа он не открывает ни одной записи (правила доступа стоят в самой базе). */
 const Sync = (() => {
-  const URL_ = 'https://encpauvtfctzxtjkhgyi.supabase.co', KEY_ = 'sb_publishable_B6JevZAysqE4RdcGN9t-RQ_-CoukiOJ', AUTH = 'achoty.auth';
+  const URL_ = 'https://d5dkdc4odru06eaovubc.aqkd4clz.apigw.yandexcloud.net', KEY_ = 'achoty', AUTH = 'achoty.yc.auth';
   const docs = {}, dirty = new Set(), CB = new Set();
   let state = 'off', err = '', timer = null, running = false, again = false, lastPull = 0;
   const embedded = (() => { try { return window.top !== window; } catch (e) { return true; } })();
@@ -123,7 +124,7 @@ const Sync = (() => {
     async login(email, password) {
       let r; try { r = await call('/auth/v1/token?grant_type=password', { method: 'POST', body: JSON.stringify({ email, password }) }); } catch (e) { throw new Error('Нет связи с базой'); }
       const j = await r.json().catch(() => ({}));
-      if (!r.ok) throw new Error(j.error_code === 'invalid_credentials' ? 'Почта или пароль не подходят' : j.error_code === 'email_not_confirmed' ? 'Почта не подтверждена: в Supabase у пользователя нужен Auto Confirm' : r.status === 429 ? 'Слишком много попыток, подождите минуту' : 'Не получилось войти');
+      if (!r.ok) throw new Error(j.error_code === 'invalid_credentials' ? 'Почта или пароль не подходят' : j.error_code === 'email_not_confirmed' ? 'Почта не подтверждена' : r.status === 429 ? 'Слишком много попыток, подождите минуту' : 'Не получилось войти');
       keep(j); run();
     },
     async logout() { const a = auth(); localStorage.removeItem(AUTH); clearTimeout(timer); set('off'); if (a) { try { await call('/auth/v1/logout?scope=local', { method: 'POST' }, a.access); } catch (e) {} } },

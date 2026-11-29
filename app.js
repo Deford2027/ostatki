@@ -1,5 +1,5 @@
 'use strict';
-const APP_VERSION = '1.31';
+const APP_VERSION = '1.32';
 window.addEventListener('error', e => {
   const t = document.getElementById('toast');
   if (t) { t.textContent = 'Ошибка: ' + (e.message || e); t.hidden = false; }
@@ -159,7 +159,7 @@ function save() {
   if (HAS_SYNC) Sync.touch('achoty');
 }
 
-/* ---------- синхронизация (sync.js, база Supabase) ----------
+/* ---------- синхронизация (sync.js, Яндекс Облако: cloud/fn) ----------
    В облако идёт всё, кроме масштаба экранов и задержки ползунка (settings.view) – они у каждого телефона свои. */
 const HAS_SYNC = typeof Sync !== 'undefined';   // Sync объявлен через const в sync.js – на window его нет
 function setupSync() {
