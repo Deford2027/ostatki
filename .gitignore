@@ -2,3 +2,4 @@ android/app/build/
 android/.gradle/
 android/app/src/main/assets/
 *.p12
+__pycache__/
