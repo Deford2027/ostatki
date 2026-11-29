@@ -1,5 +1,5 @@
 'use strict';
-const APP_VERSION = '1.27';
+const APP_VERSION = '1.28';
 window.addEventListener('error', e => {
   const t = document.getElementById('toast');
   if (t) { t.textContent = 'Ошибка: ' + (e.message || e); t.hidden = false; }
@@ -23,11 +23,15 @@ const BASE_WORKS = [ // порядок на экране; qty — можно у�
 // порядок в тексте, как в отчётах: ввод инет Отт ТВ андроид мини ТВ доставка сим камера подвес
 const TEXT_ORDER = ['inet', 'ott', 'amini', 'atv', 'tv', 'sim', 'camdel', 'cam'];
 // все работы: базовые + свои из настроек (свои стоят перед «Доп работами»)
+// W() – все (и убранные: нужны для старых заявок и цен), WV() – только видимые на экране «Заявка»
 function W() {
+  const names = S.settings.names || {};
   const custom = (S.settings.custom || []).map(c => ({ id: c.id, name: c.name, qty: !!c.qty, custom: true }));
-  const dop = BASE_WORKS.find(w => w.id === 'dop');
-  return BASE_WORKS.filter(w => w.id !== 'dop').concat(custom, [dop]);
+  const base = BASE_WORKS.map(w => names[w.id] ? Object.assign({}, w, { name: names[w.id] }) : w);
+  const dop = base.find(w => w.id === 'dop');
+  return base.filter(w => w.id !== 'dop').concat(custom, [dop]);
 }
+const WV = () => W().filter(w => !(S.settings.hidden || []).includes(w.id));
 const textOrder = () => TEXT_ORDER.concat((S.settings.custom || []).map(c => c.id), ['dop']);
 
 const MATS = [
@@ -65,7 +69,7 @@ let form = emptyForm();
 
 function emptyForm() {
   const works = {}, qty = {};
-  if (typeof S !== 'undefined' && S) for (const w of W()) if (S.settings.defWorks.includes(w.id)) { works[w.id] = true; if (w.qty) qty[w.id] = 1; }
+  if (typeof S !== 'undefined' && S) for (const w of WV()) if (S.settings.defWorks.includes(w.id)) { works[w.id] = true; if (w.qty) qty[w.id] = 1; }
   return { date: '', who: 'both', acc: '', works, qty, dopText: '', mat: defMatForm() };
 }
 function defMatForm() {
@@ -107,6 +111,8 @@ function load() {
   st.defMat = Object.assign({}, DEFAULT_SETTINGS.defMat, st.defMat);
   if (!Array.isArray(st.defWorks)) st.defWorks = DEFAULT_SETTINGS.defWorks.slice();
   if (!Array.isArray(st.custom)) st.custom = [];
+  if (!Array.isArray(st.hidden)) st.hidden = [];     // убранные с экрана работы (базовые и свои)
+  if (!st.names || typeof st.names !== 'object') st.names = {};   // свои названия базовых работ
   if (!Array.isArray(st.stats)) st.stats = DEFAULT_SETTINGS.stats.slice();
   if (!Array.isArray(st.districts)) st.districts = DEFAULT_SETTINGS.districts.slice();
   if (!Array.isArray(st.workers) || st.workers.length !== 2) st.workers = ['Тима', 'Женя'];
@@ -398,7 +404,7 @@ const slideVal = (m, i) => i <= 0 ? 0 : m.slide.min + (i - 1);
 const slidePos = (m, v) => v <= 0 ? 0 : Math.max(1, Math.min(slideN(m), Math.round(v - m.slide.min) + 1));
 
 function renderWorksList() {
-  $('works').innerHTML = W().map(w => `
+  $('works').innerHTML = WV().map(w => `
     <div class="wrow" data-w="${w.id}">
       <button type="button" class="wname"><span class="box"></span>${esc(w.name)}</button>
       ${w.qty ? `<div class="wqty"><button type="button" data-q="-1" aria-label="меньше">−</button><b id="q_${w.id}">0</b><button type="button" data-q="1" aria-label="больше">+</button></div>` : ''}
@@ -1298,9 +1304,12 @@ function exportMonth() {
 function settingsSheet() {
   const t = S.settings.tpl;
   const rows = MATS.map(m => [m.id, m.name]);
-  const workCard = w => `<div class="wcard"${w.custom ? ' data-custom="' + w.id + '"' : ''} data-wid="${w.id}">
+  const baseName = id => (BASE_WORKS.find(b => b.id === id) || {}).name;
+  const workCard = w => `<div class="wcard${(S.settings.hidden || []).includes(w.id) ? ' off' : ''}"${w.custom ? ' data-custom="' + w.id + '"' : ''} data-wid="${w.id}">
       <div class="wc-top"><label class="wc-def"><input type="checkbox" data-def="${w.id}" ${S.settings.defWorks.includes(w.id) ? 'checked' : ''}><span>по умолч.</span></label>
-        ${w.custom ? `<input class="wc-name" data-cname value="${esc(w.name)}" placeholder="Название" autocomplete="off"><button type="button" class="dx" data-cdel aria-label="Удалить">✕</button>` : `<b>${esc(w.name)}</b>`}</div>
+        <input class="wc-name" ${w.custom ? 'data-cname' : `data-bname="${w.id}"`} value="${esc(w.name)}" placeholder="${esc(w.custom ? 'Название' : baseName(w.id))}" autocomplete="off">
+        <b class="wc-offname">${esc(w.name)}</b>
+        <button type="button" class="dx" data-whide aria-label="Убрать">✕</button><button type="button" class="wc-back" data-wshow>Вернуть</button></div>
       <div class="wc-row"><input data-tpl="${w.id}" value="${esc(t[w.id] || '')}" placeholder="как в отчёте" autocomplete="off">
         <input class="wc-price" data-price="${w.id}" inputmode="numeric" value="${fmt(num(S.settings.price[w.id]))}"><span class="rub">₽${w.qty ? '/шт' : ''}</span></div>
       ${w.custom ? `<label class="wc-qty"><input type="checkbox" data-cqty ${w.qty ? 'checked' : ''}> с количеством (− 1 +)</label>` : ''}
@@ -1309,8 +1318,10 @@ function settingsSheet() {
   openSheet(`<h2>Настройки</h2>
     <div class="group-title">Работы</div>
     <p class="hint">«По умолч.» — галочка стоит сразу в новой заявке. Текст — как пишется в отчёте. Цена — для «Заработка» (в отчёт не попадает).</p>
-    <div id="workCards">${W().map(workCard).join('')}</div>
-    <button class="btn full" id="sAddWork">＋ Добавить свою работу</button>
+    <div id="workCards">${W().filter(w => !S.settings.hidden.includes(w.id)).map(workCard).join('')}</div>
+    <button class="btn full" id="sAddWork">＋ Добавить работу</button>
+    <div class="wc-hidden-title"${S.settings.hidden.length ? '' : ' hidden'} id="hidTitle">Убранные работы — на экране «Заявка» их нет, старые заявки не меняются</div>
+    <div id="hidCards">${W().filter(w => S.settings.hidden.includes(w.id)).map(workCard).join('')}</div>
 
     <div class="group-title">Статистика в истории</div>
     <p class="hint">Отмеченное показывается внизу «Истории»: за день и за месяц.</p>
@@ -1345,7 +1356,21 @@ function settingsSheet() {
     <input type="file" id="sFile" accept=".json,application/json,text/plain,*/*" hidden>
     <button class="link center red" id="sWipe">Удалить все данные</button>
     <p class="hint" style="text-align:center;margin-top:14px">Ачоты ${APP_VERSION} · Заявок: ${S.jobs.length} · Получений: ${S.receipts.length}</p>`, b => {
-    $('workCards').onclick = e => { const x = e.target.closest('[data-cdel]'); if (x) x.closest('.wcard').remove(); };
+    const workClick = e => {
+      const x = e.target.closest('[data-whide]'), y = e.target.closest('[data-wshow]');
+      if (x) {
+        const c = x.closest('.wcard');
+        // новая своя работа без названия – просто убираем; остальное – в «Убранные»
+        if (c.dataset.custom && !c.querySelector('[data-cname]').value.trim()) { c.remove(); return; }
+        c.classList.add('off'); c.querySelector('.wc-offname').textContent = c.querySelector('.wc-name').value.trim() || c.querySelector('.wc-name').placeholder;
+        c.querySelector('[data-def]').checked = false;
+        $('hidCards').appendChild(c); $('hidTitle').hidden = false;
+      } else if (y) {
+        const c = y.closest('.wcard'); c.classList.remove('off'); $('workCards').appendChild(c);
+        $('hidTitle').hidden = !$('hidCards').children.length;
+      }
+    };
+    $('workCards').onclick = workClick; $('hidCards').onclick = workClick;
     $('sAddWork').onclick = () => {
       $('workCards').insertAdjacentHTML('beforeend', workCard({ id: 'c_' + uid(), name: '', qty: false, custom: true }));
       const c = $('workCards').lastElementChild; c.querySelector('.wc-name').focus();
@@ -1361,11 +1386,16 @@ function settingsSheet() {
         const ti = c.querySelector('[data-tpl]'); if (!ti.value.trim()) ti.value = name.toLowerCase();
       });
       S.settings.custom = custom;
+      S.settings.hidden = [...b.querySelectorAll('.wcard.off')].map(c => c.dataset.wid);
+      const names = {};
+      b.querySelectorAll('[data-bname]').forEach(i => { const v = i.value.trim(), id = i.dataset.bname; if (v && v !== BASE_WORKS.find(x => x.id === id).name) names[id] = v; });
+      S.settings.names = names;
       S.settings.stats = [...b.querySelectorAll('[data-stat]')].filter(i => i.checked).map(i => i.dataset.stat);
       const oldDefW = S.settings.defWorks.slice();
       S.settings.defWorks = [...b.querySelectorAll('[data-def]')].filter(i => i.checked).map(i => i.dataset.def);
       // в открытой новой заявке галочки «по умолч.» меняются сразу (при правке старой заявки – нет)
       if (!editId) {
+        for (const id of S.settings.hidden) { delete form.works[id]; delete form.qty[id]; }
         for (const id of S.settings.defWorks) if (!oldDefW.includes(id) && !form.works[id]) {
           form.works[id] = true; const w = custom.find(c => c.id === id) || W().find(x => x.id === id); if (w && w.qty) form.qty[id] = 1;
         }

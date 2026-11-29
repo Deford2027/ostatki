@@ -454,3 +454,14 @@ input[type=range]::-moz-range-thumb{width:26px;height:26px;border-radius:50%;bac
 .fu-item{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 0;border-bottom:1px dashed var(--line);font-size:16px}
 .fu-item .dx{width:40px;height:40px}
 .fu-item b{font-weight:600}
+
+/* работы в настройках: убрать / вернуть */
+.wcard .wc-offname,.wcard .wc-back{display:none}
+.wcard.off{flex-direction:row;padding:8px 10px;opacity:.75;border-style:dashed}
+.wcard.off>*:not(.wc-top){display:none}
+.wcard.off .wc-top{flex:1}
+.wcard.off .wc-def,.wcard.off .wc-name,.wcard.off [data-whide]{display:none}
+.wcard.off .wc-offname{display:block;flex:1;font-weight:600}
+.wcard.off .wc-back{display:block;padding:8px 14px;border-radius:10px;border:1.5px solid var(--line);background:var(--chip);color:var(--accent);font-weight:650}
+.wc-hidden-title{margin:14px 0 6px;font-size:13px;color:var(--muted)}
+.wc-top .dx{flex:none;width:40px;height:40px}
