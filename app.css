@@ -128,8 +128,9 @@ input:focus,textarea:focus{border-color:var(--accent)}
 /* шторка */
 .sheet-bg{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:10}
 .sheet{position:fixed;left:0;right:0;bottom:0;z-index:11;background:var(--bg);border-radius:20px 20px 0 0;
-  max-height:92vh;overflow:auto;padding:8px 16px calc(20px + env(safe-area-inset-bottom));max-width:640px;margin:0 auto}
-.sheet-handle{width:44px;height:5px;border-radius:3px;background:var(--line);margin:4px auto 10px}
+  max-height:92vh;overflow:auto;overscroll-behavior:contain;padding:8px 16px calc(20px + env(safe-area-inset-bottom));max-width:640px;margin:0 auto}
+.sheet-handle{width:44px;height:5px;border-radius:3px;background:var(--line);margin:4px auto 10px;position:relative}
+.sheet-handle::before{content:'';position:absolute;left:-60px;right:-60px;top:-14px;bottom:-12px}
 .sheet h2{margin:0 0 4px;font-size:20px}
 .sheet p.hint{margin:0 0 12px;color:var(--muted);font-size:14px}
 .sheet textarea{min-height:120px;font-size:13px;font-family:ui-monospace,monospace}

@@ -1,5 +1,5 @@
 'use strict';
-const APP_VERSION = '1.22';
+const APP_VERSION = '1.23';
 window.addEventListener('error', e => {
   const t = document.getElementById('toast');
   if (t) { t.textContent = 'Ошибка: ' + (e.message || e); t.hidden = false; }
@@ -335,7 +335,46 @@ function openSheet(html, onMount) {
   $('sheet').scrollTop = 0;
   if (onMount) onMount($('sheetBody'));
 }
-function closeSheet() { $('sheet').hidden = true; $('sheetBg').hidden = true; $('sheetBody').innerHTML = ''; }
+function closeSheet() { const sh = $('sheet'); sh.hidden = true; sh.style.transform = sh.style.transition = ''; $('sheetBg').hidden = true; $('sheetBg').style.opacity = ''; $('sheetBody').innerHTML = ''; }
+// шторку можно смахнуть вниз: тянем за верх или когда она прокручена в самое начало
+function swipeSheet() {
+  const sh = $('sheet'), bg = $('sheetBg');
+  let y0 = 0, x0 = 0, t0 = 0, dy = 0, mode = '';   // mode: '' – ждём, 'drag' – тянем, 'no' – не наше
+  sh.addEventListener('touchstart', e => {
+    if (e.touches.length > 1) { mode = 'no'; return; }
+    const t = e.touches[0]; y0 = t.clientY; x0 = t.clientX; t0 = Date.now(); dy = 0;
+    mode = (sh.scrollTop <= 0 || e.target.closest('.sheet-handle')) && !e.target.closest('.slide-hit, textarea') ? '' : 'no';
+  }, { passive: true });
+  sh.addEventListener('touchmove', e => {
+    if (mode === 'no') return;
+    const t = e.touches[0], ddy = t.clientY - y0, ddx = t.clientX - x0;
+    if (!mode) {
+      if (Math.abs(ddy) < 8 && Math.abs(ddx) < 8) return;
+      if (ddy <= 0 || Math.abs(ddx) > ddy) { mode = 'no'; return; }
+      mode = 'drag'; sh.style.transition = 'none'; y0 = t.clientY; t0 = Date.now();
+    }
+    e.preventDefault();
+    dy = Math.max(0, t.clientY - y0);
+    sh.style.transform = `translateY(${dy}px)`;
+    bg.style.opacity = String(Math.max(0.2, 1 - dy / (sh.offsetHeight || 400)));
+  }, { passive: false });
+  const end = () => {
+    if (mode !== 'drag') { mode = ''; return; }
+    mode = '';
+    const fast = dy / Math.max(1, Date.now() - t0) > 0.6;
+    sh.style.transition = 'transform .2s ease';
+    bg.style.transition = 'opacity .2s ease';
+    if (dy > Math.min(90, sh.offsetHeight * 0.25) || (fast && dy > 30)) {
+      sh.style.transform = 'translateY(100%)'; bg.style.opacity = '0';
+      setTimeout(() => { bg.style.transition = ''; closeSheet(); }, 190);
+    } else {
+      sh.style.transform = ''; bg.style.opacity = '';
+      setTimeout(() => { sh.style.transition = bg.style.transition = ''; }, 210);
+    }
+  };
+  sh.addEventListener('touchend', end);
+  sh.addEventListener('touchcancel', end);
+}
 function confirmSheet(title, text, okText, onOk) {
   openSheet(`<h2>${esc(title)}</h2><p class="hint">${esc(text)}</p>
     <div class="actions"><button class="btn ghost" data-x="no">Отмена</button>
@@ -1332,6 +1371,7 @@ function init() {
     });
   };
   $('sheetBg').onclick = closeSheet;
+  swipeSheet();
   $('btnTake').onclick = takeSheet;
   $('btnAudit').onclick = auditSheet;
   $('periodSeg').onclick = e => {
