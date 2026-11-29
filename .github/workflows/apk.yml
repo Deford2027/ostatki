@@ -17,7 +17,7 @@ jobs:
       - name: Копируем веб-часть в APK
         run: |
           mkdir -p android/app/src/main/assets/www
-          cp -r index.html app.css app.js manifest.webmanifest icons android/app/src/main/assets/www/
+          cp -r index.html app.css app.js sync.js manifest.webmanifest icons android/app/src/main/assets/www/
       - name: Ключ подписи
         env: { KS_B64: '${{ secrets.KS_B64 }}' }
         run: '[ -n "$KS_B64" ] && echo "$KS_B64" | base64 -d > android/app/release.p12 || echo "no keystore"'

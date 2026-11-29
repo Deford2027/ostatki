@@ -1,5 +1,5 @@
 'use strict';
-const APP_VERSION = '1.29';
+const APP_VERSION = '1.30';
 window.addEventListener('error', e => {
   const t = document.getElementById('toast');
   if (t) { t.textContent = 'Ошибка: ' + (e.message || e); t.hidden = false; }
@@ -156,6 +156,69 @@ function load() {
 }
 function save() {
   try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { toast('Не удалось сохранить: ' + e.message); }
+  if (HAS_SYNC) Sync.touch('achoty');
+}
+
+/* ---------- синхронизация (sync.js, база Supabase) ----------
+   В облако идёт всё, кроме масштаба экранов и задержки ползунка (settings.view) – они у каждого телефона свои. */
+const HAS_SYNC = typeof Sync !== 'undefined';   // Sync объявлен через const в sync.js – на window его нет
+function setupSync() {
+  if (!HAS_SYNC) return;
+  Sync.add('achoty', {
+    get() { const d = clone(S); delete d.settings.view; return d; },
+    apply(next) {
+      const d = clone(next); d.settings = Object.assign({}, d.settings, { view: S.settings.view });
+      try { localStorage.setItem(KEY, JSON.stringify(d)); } catch (e) {}
+      S = load();
+      renderWorksList(); syncJob(); syncHeader(); renderAll();
+    },
+    ready: () => $('sheet').hidden,   // пока открыта шторка (форма), чужие изменения не подкладываем
+  });
+  Sync.on(syncStatusUi);
+  Sync.start();
+}
+let syncAt = 0;
+function syncStatusText() {
+  const st = Sync.state;
+  if (!Sync.signed) return Sync.error || 'Выключена';
+  if (st === 'busy') return 'Синхронизируется…';
+  if (st === 'ok') return 'Всё синхронизировано' + (syncAt ? ' · ' + timeStr(syncAt) : '');
+  if (st === 'err') return Sync.error || 'Ошибка';
+  if (st === 'choose') return 'Нужно выбрать, какие данные оставить';
+  return 'Ждёт';
+}
+function syncStatusUi() {
+  if (Sync.state === 'ok') syncAt = Date.now();
+  const gear = $('btnSettings'); if (gear) gear.classList.toggle('sync-bad', Sync.signed && Sync.state === 'err');
+  const el = $('syncStatus'); if (el) { el.textContent = syncStatusText(); el.className = 'sync-st ' + (Sync.signed ? Sync.state : 'off'); }
+}
+function syncBlock() {
+  if (!HAS_SYNC) return '';
+  return Sync.signed ? `<div class="sync-box">
+      <div class="sync-row"><span>Вход: <b>${esc(Sync.email)}</b></span></div>
+      <div id="syncStatus" class="sync-st"></div>
+      <div class="actions"><button class="btn" id="syncNow">Синхронизировать</button><button class="btn" id="syncOut">Выйти</button></div>
+    </div>` : `<div class="sync-box">
+      <p class="hint">Одни и те же данные на нескольких телефонах. Войдите под одной почтой на каждом — заявки, склад, заработок, чеки, ГСМ и план будут общими. Без интернета всё работает, догонит потом.</p>
+      <input id="syncEmail" type="email" placeholder="Почта" autocomplete="username" autocapitalize="off">
+      <input id="syncPass" type="password" placeholder="Пароль" autocomplete="current-password" style="margin-top:6px">
+      <div id="syncStatus" class="sync-st"></div>
+      <button class="btn primary full" id="syncIn" style="margin-top:6px">Войти и синхронизировать</button>
+    </div>`;
+}
+function bindSyncBlock(reopen) {
+  if (!HAS_SYNC) return;
+  syncStatusUi();
+  const btn = $('syncIn');
+  if (btn) btn.onclick = async () => {
+    const em = $('syncEmail').value.trim(), pw = $('syncPass').value;
+    if (!em || !pw) return toast('Введите почту и пароль');
+    btn.disabled = true; btn.textContent = 'Входим…';
+    try { await Sync.login(em, pw); toast('Вход выполнен'); closeSheet(); Sync.run(); }
+    catch (e) { btn.disabled = false; btn.textContent = 'Войти и синхронизировать'; $('syncStatus').textContent = e.message; $('syncStatus').className = 'sync-st err'; }
+  };
+  if ($('syncNow')) $('syncNow').onclick = () => { closeSheet(); Sync.run(); toast('Синхронизирую…'); };
+  if ($('syncOut')) $('syncOut').onclick = () => confirmSheet('Выйти?', 'Данные останутся на этом телефоне и в облаке, просто перестанут обмениваться.', 'Выйти', async () => { await Sync.logout(); toast('Синхронизация выключена'); });
 }
 function saveDraft() {
   try { localStorage.setItem(DRAFT, JSON.stringify({ form, editId })); } catch (e) {}
@@ -1359,6 +1422,7 @@ function settingsSheet() {
   const distRow = v => `<div class="drow"><input data-dist value="${esc(v)}" autocomplete="off" placeholder="Название района"><button type="button" class="dx" aria-label="Удалить">✕</button></div>`;
   openSheet(`<h2>Настройки</h2>
     <button class="btn full view-btn" id="sView">🔍 Масштаб и ползунки<span>›</span></button>
+    ${HAS_SYNC ? `<div class="group-title">Синхронизация</div>${syncBlock()}` : ''}
     <div class="group-title">Работы</div>
     <p class="hint">«По умолч.» — галочка стоит сразу в новой заявке. Текст — как пишется в отчёте. Цена — для «Заработка» (в отчёт не попадает).</p>
     <div id="workCards">${W().filter(w => !S.settings.hidden.includes(w.id)).map(workCard).join('')}</div>
@@ -1415,6 +1479,7 @@ function settingsSheet() {
     };
     $('workCards').onclick = workClick; $('hidCards').onclick = workClick;
     $('sView').onclick = viewSheet;
+    bindSyncBlock();
     $('sAddWork').onclick = () => {
       $('workCards').insertAdjacentHTML('beforeend', workCard({ id: 'c_' + uid(), name: '', qty: false, custom: true }));
       const c = $('workCards').lastElementChild; c.querySelector('.wc-name').focus();
@@ -1476,7 +1541,8 @@ function settingsSheet() {
       r.onerror = () => toast('Не удалось прочитать файл');
       r.readAsText(f);
     };
-    $('sWipe').onclick = () => confirmSheet('Удалить всё?', 'Все заявки, получения и настройки будут стёрты без возврата.', 'Удалить', () => {
+    $('sWipe').onclick = () => confirmSheet('Удалить всё?', 'Все заявки, получения и настройки будут стёрты без возврата.' + (HAS_SYNC && Sync.signed ? ' Синхронизация выключится, в облаке данные останутся.' : ''), 'Удалить', async () => {
+      if (HAS_SYNC && Sync.signed) await Sync.logout();   // иначе пустой телефон сотрёт и облако
       localStorage.removeItem(KEY); localStorage.removeItem(DRAFT); S = load();
       save(); form = emptyForm(); editId = null; syncHeader(); renderAll(); toast('Данные удалены');
     });
@@ -1531,6 +1597,7 @@ function renderAll() {
 
 function init() {
   applyView();
+  setupSync();
   buildJobForm();
   loadDraft();
 

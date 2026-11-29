@@ -488,3 +488,13 @@ input[type=range]::-moz-range-thumb{width:26px;height:26px;border-radius:50%;bac
 .hold-pick .btn{flex:1 1 30%;padding:10px 6px;font-size:14px}
 /* ГСМ: история по одной строке */
 .fu-view span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+/* синхронизация */
+.sync-box{background:var(--card);border:1.5px solid var(--line);border-radius:var(--r);padding:12px;margin-bottom:6px}
+.sync-box input{width:100%}
+.sync-row{font-size:15px}
+.sync-st{font-size:14px;color:var(--muted);margin-top:6px;min-height:1em}
+.sync-st.ok{color:#2f9e6a}
+.sync-st.err{color:#e5484d}
+#btnSettings.sync-bad{position:relative}
+#btnSettings.sync-bad::after{content:'';position:absolute;top:6px;right:6px;width:9px;height:9px;border-radius:50%;background:#e5484d}
