@@ -465,3 +465,26 @@ input[type=range]::-moz-range-thumb{width:26px;height:26px;border-radius:50%;bac
 .wcard.off .wc-back{display:block;padding:8px 14px;border-radius:10px;border:1.5px solid var(--line);background:var(--chip);color:var(--accent);font-weight:650}
 .wc-hidden-title{margin:14px 0 6px;font-size:13px;color:var(--muted)}
 .wc-top .dx{flex:none;width:40px;height:40px}
+
+/* витая пара одной группой */
+.mat.grp{padding:0}
+.mat.grp>.mat-row{padding:12px;cursor:pointer}
+.mat.grp .mat-name small{display:block;font-weight:500;color:var(--muted);font-size:13px;margin-top:2px}
+.mat.grp .mat-inner{padding:0 10px}
+.mat.grp .mat.msub{background:transparent;border:0;border-top:1px dashed var(--line);border-radius:0;margin:0;padding:12px 2px}
+.mat.grp .mat-row .fold-btn{margin-left:auto}
+.mat.grp.fold .mat-body{grid-template-rows:0fr}
+.mat.grp.fold.open .mat-body{grid-template-rows:1fr}
+.mat.grp.open>.mat-row .fold-btn svg{transform:rotate(180deg)}
+.mat.grp.open>.mat-row .fold-btn{color:var(--accent);border-color:var(--accent)}
+/* масштаб и задержка */
+.view-btn{display:flex;justify-content:space-between;align-items:center;margin:6px 0 4px}
+.view-btn span{font-size:22px;color:var(--muted)}
+.zrow{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:6px 0;border-bottom:1px dashed var(--line)}
+.zstep{display:flex;align-items:center;gap:6px}
+.zstep button{width:44px;height:44px;border-radius:12px;border:1.5px solid var(--line);background:var(--chip);font-size:22px;color:var(--text)}
+.zstep b{min-width:56px;text-align:center;font-size:17px}
+.hold-pick{display:flex;flex-wrap:wrap;gap:6px}
+.hold-pick .btn{flex:1 1 30%;padding:10px 6px;font-size:14px}
+/* ГСМ: история по одной строке */
+.fu-view span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}

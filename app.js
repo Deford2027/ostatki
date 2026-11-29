@@ -1,5 +1,5 @@
 'use strict';
-const APP_VERSION = '1.28';
+const APP_VERSION = '1.29';
 window.addEventListener('error', e => {
   const t = document.getElementById('toast');
   if (t) { t.textContent = 'Ошибка: ' + (e.message || e); t.hidden = false; }
@@ -42,6 +42,35 @@ const MATS = [
   { id: 'utpIn',  name: 'Домашняя витая пара', short: 'Домашняя UTP', unit: 'м',  slide: { min: 5, max: 50 }, fold: true },
 ];
 
+const DEFAULT_VIEW = { job: 90, stock: 100, hist: 100, plan: 100, earn: 100, sheet: 100, hold: 300 };
+const ZOOMS = [['job', 'Заявка'], ['stock', 'Склад'], ['hist', 'История'], ['plan', 'План'], ['earn', 'Заработок'], ['sheet', 'Шторки и настройки']];
+const HOLDS = [[0, 'Без задержки'], [150, '0,15 с'], [300, '0,3 с'], [500, '0,5 с'], [800, '0,8 с']];
+function applyView() {
+  const v = S.settings.view;
+  for (const [k] of ZOOMS) { const el = k === 'sheet' ? $('sheet') : $('tab-' + k); if (el) el.style.zoom = v[k] === 100 ? '' : v[k] / 100; }
+}
+function viewSheet() {
+  const v = S.settings.view;
+  openSheet(`<h2>Масштаб и ползунки</h2>
+    <p class="hint">Меняется сразу. Меньше — больше помещается на экран.</p>
+    <div class="group-title">Масштаб отображения</div>
+    ${ZOOMS.map(([k, name]) => `<div class="zrow"><span>${name}</span>
+      <div class="zstep"><button type="button" data-z="${k}" data-d="-5" aria-label="мельче">−</button><b id="zv_${k}">${v[k]}%</b><button type="button" data-z="${k}" data-d="5" aria-label="крупнее">+</button></div></div>`).join('')}
+    <button class="link center" id="zReset">Вернуть как было</button>
+    <div class="group-title">Задержка ползунка</div>
+    <p class="hint">Сколько держать палец на ползунке, прежде чем он начнёт двигаться. Чтобы не сбить значение, листая страницу.</p>
+    <div class="hold-pick">${HOLDS.map(([ms, t]) => `<button type="button" class="btn${v.hold === ms ? ' primary' : ''}" data-hold="${ms}">${t}</button>`).join('')}</div>
+    <button class="btn full" id="zBack" style="margin-top:14px">‹ Назад в настройки</button>`, b => {
+    b.onclick = e => {
+      const z = e.target.closest('[data-z]');
+      if (z) { const k = z.dataset.z; v[k] = Math.max(60, Math.min(130, v[k] + +z.dataset.d)); $('zv_' + k).textContent = v[k] + '%'; save(); applyView(); return; }
+      const h = e.target.closest('[data-hold]');
+      if (h) { v.hold = +h.dataset.hold; b.querySelectorAll('[data-hold]').forEach(x => x.classList.toggle('primary', x === h)); save(); return; }
+      if (e.target.closest('#zReset')) { Object.assign(v, DEFAULT_VIEW, { hold: v.hold }); save(); applyView(); viewSheet(); return; }
+      if (e.target.closest('#zBack')) settingsSheet();
+    };
+  });
+}
 const DEFAULT_SETTINGS = {
   tpl: {
     inet: 'ввод инет', ott: 'Отт ТВ', tv: 'ТВ', atv: 'андроид тв', amini: 'андроид мини',
@@ -111,6 +140,7 @@ function load() {
   st.defMat = Object.assign({}, DEFAULT_SETTINGS.defMat, st.defMat);
   if (!Array.isArray(st.defWorks)) st.defWorks = DEFAULT_SETTINGS.defWorks.slice();
   if (!Array.isArray(st.custom)) st.custom = [];
+  st.view = Object.assign({}, DEFAULT_VIEW, st.view);  // масштаб экранов (%) и задержка ползунка (мс)
   if (!Array.isArray(st.hidden)) st.hidden = [];     // убранные с экрана работы (базовые и свои)
   if (!st.names || typeof st.names !== 'object') st.names = {};   // свои названия базовых работ
   if (!Array.isArray(st.stats)) st.stats = DEFAULT_SETTINGS.stats.slice();
@@ -412,12 +442,11 @@ function renderWorksList() {
 }
 function buildJobForm() {
   renderWorksList();
-  $('matInputs').innerHTML = MATS.map(m => m.slide ? `
-    <div class="mat${m.fold ? ' fold' : ''}" id="mat_${m.id}">
+  const matHtml = m => m.slide ? `
+    <div class="mat${m.fold ? ' msub' : ''}" id="mat_${m.id}">
       <div class="mat-row">
-        <div class="mat-name"${m.fold ? ` data-fold="${m.id}"` : ''}>${esc(m.name)}</div>
+        <div class="mat-name">${esc(m.name)}</div>
         <label class="val"><input id="m_${m.id}" inputmode="numeric" placeholder="0"><span>${m.unit}</span></label>
-        ${m.fold ? `<button type="button" class="fold-btn" data-fold="${m.id}" aria-label="Показать ползунок"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg></button>` : ''}
       </div>
       <div class="mat-body"><div class="mat-inner">
       <div class="slide-row">
@@ -439,7 +468,17 @@ function buildJobForm() {
         </div>
       </div>
       <div class="mat-left" id="left_${m.id}"></div>
-    </div>`).join('');
+    </div>`;
+  // витая пара (fold:true) – один пункт «Витая пара», раскрывается по нажатию
+  const folded = MATS.filter(m => m.fold);
+  $('matInputs').innerHTML = MATS.filter(m => !m.fold).map(matHtml).join('') + (folded.length ? `
+    <div class="mat grp fold" id="grpUtp">
+      <div class="mat-row" data-fold="grp">
+        <div class="mat-name">Витая пара<small id="grpSum"></small></div>
+        <button type="button" class="fold-btn" aria-label="Показать витую пару"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg></button>
+      </div>
+      <div class="mat-body"><div class="mat-inner">${folded.map(matHtml).join('')}</div></div>
+    </div>` : '');
 
   $('works').onclick = e => {
     const row = e.target.closest('.wrow'); if (!row) return;
@@ -453,7 +492,7 @@ function buildJobForm() {
       if (id === 'dop' && form.works.dop) setTimeout(() => $('dopText').focus(), 50);
     } else return;
     if (id === 'cam') {
-      if (!was && form.works.cam) $('mat_utpOut').classList.add('open');  // камера → сразу уличная
+      if (!was && form.works.cam) $('grpUtp').classList.add('open');  // камера → сразу витая пара
       // стандарт уличной: 1 камера – 20 м, 2 – 45 м; ручное число не трогаем
       const CAM_UTP = { 0: num(S.settings.defMat.utpOut), 1: 20, 2: 45 }, cur = num(form.mat.utpOut);
       const n = form.works.cam ? qtyOf(form, 'cam') : 0;
@@ -491,7 +530,7 @@ function buildJobForm() {
   }
   $('matInputs').addEventListener('click', e => {
     const f = e.target.closest('[data-fold]');
-    if (f) { $('mat_' + f.dataset.fold).classList.toggle('open'); return; }
+    if (f) { $('grpUtp').classList.toggle('open'); return; }
     const b = e.target.closest('[data-fine]'); if (!b) return;
     const m = MATS.find(x => x.id === b.dataset.fine), d = +b.dataset.d;
     let v = num(form.mat[m.id]) + d;
@@ -514,7 +553,8 @@ function buildJobForm() {
 
 // Ползунок двигается только после удержания пальца (~0,3 с) — чтобы не сбить значение, листая страницу.
 // Мышью (веб-версия) — сразу.
-const HOLD_MS = 300, HOLD_SLOP = 10;
+const HOLD_SLOP = 10;
+const holdMs = () => { const v = S.settings.view && S.settings.view.hold; return v == null ? 300 : +v; };
 function holdSlider(hit, r) {
   let timer = 0, sx = 0, sy = 0, drag = false;
   const setX = x => {
@@ -530,9 +570,9 @@ function holdSlider(hit, r) {
     hit.classList.add('wait');
     timer = setTimeout(() => {
       timer = 0; drag = true; hit.classList.remove('wait'); hit.classList.add('drag');
-      try { navigator.vibrate && navigator.vibrate(15); } catch (_) {}
+      try { navigator.vibrate && holdMs() && navigator.vibrate(15); } catch (_) {}
       setX(sx);
-    }, HOLD_MS);
+    }, holdMs());
   }, { passive: true });
   hit.addEventListener('touchmove', e => {
     const t = e.touches[0];
@@ -572,6 +612,10 @@ function syncJob(typing) {
     if (m.slide) { const r = $('r_' + m.id); r.style.setProperty('--p', (r.value / r.max * 100) + '%'); }
     const after = st.left[m.id] - num(form.mat[m.id]);
     const el = $('left_' + m.id);
+    if (m.id === 'utpIn' && $('grpSum')) {
+      const o = num(form.mat.utpOut), i = num(form.mat.utpIn);
+      $('grpSum').textContent = o || i ? [o ? 'уличная ' + fmt(o) + ' м' : '', i ? 'домашняя ' + fmt(i) + ' м' : ''].filter(Boolean).join(' · ') : 'не тратили';
+    }
     el.className = 'mat-left' + (after < 0 ? ' bad' : '');
     el.innerHTML = `На руках: ${fmt(st.left[m.id])} ${m.unit} → останется <b>${fmt(after)} ${m.unit}</b>`;
   }
@@ -858,7 +902,7 @@ function fuelNetText(key) {
 let fuelKind = 'under';   // что выбрано в форме добавления (держится, пока открыто приложение)
 const fuelTag = f => `<span>${f.date ? `<b>${keyShort(f.date)}</b> ` : ''}<i class="fu-tag ${f.kind}">${f.kind === 'over' ? 'перелив' : 'недолив'}</i> ${litres(num(f.l))}</span>`;
 const fuelCnt = c => c ? c + ' ' + plural(c, 'запись', 'записи', 'записей') : 'нет';
-const FUEL_SHOW = 3;
+const FUEL_SHOW = 5;
 function fuelBlock(key) {
   const list = sortChecks(fuelList(key)), n = fuelNet(key);
   const [Y, M] = key.split('-').map(Number), last = `${key}-${pad(new Date(Y, M, 0).getDate())}`;
@@ -866,16 +910,15 @@ function fuelBlock(key) {
   return `<div class="checks fuel${fuelOpen ? ' open' : ''}" id="fuel">
     <div class="ch-head"><b>ГСМ</b><span class="ch-cnt">${fuelCnt(list.length)}</span>
       <span class="ch-total fu-total ${n > 0 ? 'over' : n < 0 ? 'under' : ''}">${fuelNetText(key)}</span>
-      <button type="button" class="ch-gear" id="fuGear" aria-label="Добавить ГСМ"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></button>
     </div>
-    ${fuelOpen ? `<div class="fu-form">
+    ${`<div class="fu-form">
       <input type="date" id="fuDate" value="${checkDefaultDate(key)}" min="${key}-01" max="${last}">
       <div class="fu-kind" id="fuKind"><button type="button" data-k="under" class="${fuelKind === 'under' ? 'on' : ''}">Недолив</button><button type="button" data-k="over" class="${fuelKind === 'over' ? 'on' : ''}">Перелив</button></div>
       <div class="fu-line"><label class="fu-l"><input id="fuL" inputmode="numeric" placeholder="0" autocomplete="off"><span>л</span></label>
       <button type="button" class="btn primary" id="fuAdd">Добавить</button></div>
-    </div>` : ''}
-    ${tail.length ? `<div class="ch-view">${tail.map(fuelTag).join('')}</div>` : ''}
-    ${list.length > FUEL_SHOW || (list.length && fuelOpen) ? `<button type="button" class="link fu-all" id="fuAll">Смотреть все${list.length > FUEL_SHOW ? ' (' + list.length + ')' : ''}</button>` : ''}
+    </div>`}
+    ${tail.length ? `<div class="ch-view fu-view">${tail.slice().reverse().map(fuelTag).join('')}</div>` : ''}
+    ${list.length > FUEL_SHOW ? `<button type="button" class="link fu-all" id="fuAll">Смотреть все${list.length > FUEL_SHOW ? ' (' + list.length + ')' : ''}</button>` : ''}
   </div>`;
 }
 function fuelAllSheet(key, rerender) {
@@ -899,7 +942,6 @@ function fuelAllSheet(key, rerender) {
 function bindFuel(key, rerender) {
   const box = $('fuel'); if (!box) return;
   box.onclick = e => {
-    if (e.target.closest('#fuGear')) { fuelOpen = !fuelOpen; rerender(); if (fuelOpen) setTimeout(() => $('fuL') && $('fuL').focus(), 50); return; }
     if (e.target.closest('#fuAll')) return fuelAllSheet(key, rerender);
     const k = e.target.closest('[data-k]');
     if (k) { fuelKind = k.dataset.k; box.querySelectorAll('[data-k]').forEach(b => b.classList.toggle('on', b === k)); return; }
@@ -908,7 +950,7 @@ function bindFuel(key, rerender) {
       if (!l) { toast('Введите литры'); $('fuL').focus(); return; }
       const date = $('fuDate').value || checkDefaultDate(key);
       (S.fuel[key] = S.fuel[key] || []).push({ id: uid(), date, kind: fuelKind, l });
-      save(); fuelOpen = false; rerender();
+      save(); rerender();
       toast((fuelKind === 'over' ? 'Перелив ' : 'Недолив ') + litres(l) + ' записан');
     }
   };
@@ -1316,6 +1358,7 @@ function settingsSheet() {
     </div>`;
   const distRow = v => `<div class="drow"><input data-dist value="${esc(v)}" autocomplete="off" placeholder="Название района"><button type="button" class="dx" aria-label="Удалить">✕</button></div>`;
   openSheet(`<h2>Настройки</h2>
+    <button class="btn full view-btn" id="sView">🔍 Масштаб и ползунки<span>›</span></button>
     <div class="group-title">Работы</div>
     <p class="hint">«По умолч.» — галочка стоит сразу в новой заявке. Текст — как пишется в отчёте. Цена — для «Заработка» (в отчёт не попадает).</p>
     <div id="workCards">${W().filter(w => !S.settings.hidden.includes(w.id)).map(workCard).join('')}</div>
@@ -1371,6 +1414,7 @@ function settingsSheet() {
       }
     };
     $('workCards').onclick = workClick; $('hidCards').onclick = workClick;
+    $('sView').onclick = viewSheet;
     $('sAddWork').onclick = () => {
       $('workCards').insertAdjacentHTML('beforeend', workCard({ id: 'c_' + uid(), name: '', qty: false, custom: true }));
       const c = $('workCards').lastElementChild; c.querySelector('.wc-name').focus();
@@ -1486,6 +1530,7 @@ function renderAll() {
 }
 
 function init() {
+  applyView();
   buildJobForm();
   loadDraft();
 
