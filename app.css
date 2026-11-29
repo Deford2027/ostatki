@@ -498,3 +498,8 @@ input[type=range]::-moz-range-thumb{width:26px;height:26px;border-radius:50%;bac
 .sync-st.err{color:#e5484d}
 #btnSettings.sync-bad{position:relative}
 #btnSettings.sync-bad::after{content:'';position:absolute;top:6px;right:6px;width:9px;height:9px;border-radius:50%;background:#e5484d}
+
+.pass-wrap{position:relative;margin-top:6px}
+.pass-wrap input{padding-right:52px}
+.pass-eye{position:absolute;right:4px;top:50%;transform:translateY(-50%);width:44px;height:44px;border:0;background:transparent;color:var(--muted);display:grid;place-items:center}
+.pass-eye.on{color:var(--accent)}

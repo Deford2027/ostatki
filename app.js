@@ -1,5 +1,5 @@
 'use strict';
-const APP_VERSION = '1.30';
+const APP_VERSION = '1.31';
 window.addEventListener('error', e => {
   const t = document.getElementById('toast');
   if (t) { t.textContent = 'Ошибка: ' + (e.message || e); t.hidden = false; }
@@ -201,7 +201,8 @@ function syncBlock() {
     </div>` : `<div class="sync-box">
       <p class="hint">Одни и те же данные на нескольких телефонах. Войдите под одной почтой на каждом — заявки, склад, заработок, чеки, ГСМ и план будут общими. Без интернета всё работает, догонит потом.</p>
       <input id="syncEmail" type="email" placeholder="Почта" autocomplete="username" autocapitalize="off">
-      <input id="syncPass" type="password" placeholder="Пароль" autocomplete="current-password" style="margin-top:6px">
+      <div class="pass-wrap"><input id="syncPass" type="password" placeholder="Пароль" autocomplete="current-password" autocapitalize="off" autocorrect="off" spellcheck="false">
+        <button type="button" class="pass-eye" id="syncEye" aria-label="Показать пароль"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></button></div>
       <div id="syncStatus" class="sync-st"></div>
       <button class="btn primary full" id="syncIn" style="margin-top:6px">Войти и синхронизировать</button>
     </div>`;
@@ -209,9 +210,13 @@ function syncBlock() {
 function bindSyncBlock(reopen) {
   if (!HAS_SYNC) return;
   syncStatusUi();
+  if ($('syncEye')) $('syncEye').onclick = () => {
+    const i = $('syncPass'), show = i.type === 'password';
+    i.type = show ? 'text' : 'password'; $('syncEye').classList.toggle('on', show);
+  };
   const btn = $('syncIn');
   if (btn) btn.onclick = async () => {
-    const em = $('syncEmail').value.trim(), pw = $('syncPass').value;
+    const em = $('syncEmail').value.trim().toLowerCase(), pw = $('syncPass').value;
     if (!em || !pw) return toast('Введите почту и пароль');
     btn.disabled = true; btn.textContent = 'Входим…';
     try { await Sync.login(em, pw); toast('Вход выполнен'); closeSheet(); Sync.run(); }
