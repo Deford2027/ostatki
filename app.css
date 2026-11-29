@@ -422,3 +422,10 @@ input[type=range]::-moz-range-thumb{width:26px;height:26px;border-radius:50%;bac
 .mat.fold.open .fold-btn{color:var(--accent);border-color:var(--accent)}
 .mat.fold .val input{width:80px}
 @media (prefers-reduced-motion:reduce){.mat-body,.fold-btn svg{transition:none}}
+
+/* ползунок с задержкой: палец держим ~0,3 с, потом тянем */
+.slide-hit{flex:1;min-width:0;display:flex;touch-action:pan-y;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;border-radius:18px;transition:background .2s}
+.slide-hit input[type=range]{pointer-events:none}
+.slide-hit.wait{background:color-mix(in srgb,var(--accent) 8%,transparent)}
+.slide-hit.drag{background:color-mix(in srgb,var(--accent) 14%,transparent)}
+.slide-hit.drag input[type=range]::-webkit-slider-thumb{transform:scale(1.25);box-shadow:0 0 0 8px color-mix(in srgb,var(--accent) 25%,transparent)}

@@ -1,5 +1,5 @@
 'use strict';
-const APP_VERSION = '1.21';
+const APP_VERSION = '1.22';
 window.addEventListener('error', e => {
   const t = document.getElementById('toast');
   if (t) { t.textContent = 'Ошибка: ' + (e.message || e); t.hidden = false; }
@@ -369,7 +369,7 @@ function buildJobForm() {
       <div class="mat-body"><div class="mat-inner">
       <div class="slide-row">
         <button type="button" class="fine" data-fine="${m.id}" data-d="-1">−</button>
-        <input type="range" id="r_${m.id}" min="0" max="${slideN(m)}" step="1" value="0">
+        <div class="slide-hit" data-slide="${m.id}"><input type="range" id="r_${m.id}" min="0" max="${slideN(m)}" step="1" value="0" tabindex="-1"></div>
         <button type="button" class="fine" data-fine="${m.id}" data-d="1">+</button>
       </div>
       <div class="slide-lbl"><span>${m.slide.min} ${m.unit}</span><span>${m.slide.max} ${m.unit}</span></div>
@@ -433,6 +433,7 @@ function buildJobForm() {
     if (m.slide) {
       const r = $('r_' + m.id);
       r.oninput = () => { const v = slideVal(m, +r.value); inp.value = v ? fmt(v) : ''; form.mat[m.id] = inp.value; syncJob(true); };
+      holdSlider(r.parentElement, r);
     }
   }
   $('matInputs').addEventListener('click', e => {
@@ -456,6 +457,44 @@ function buildJobForm() {
   $('btnSave').onclick = saveJob;
   $('btnClear').onclick = () => { form = emptyForm(); editId = null; syncJob(); syncHeader(); $('acc').focus(); };
   $('btnCancelEdit').onclick = () => { form = emptyForm(); editId = null; syncJob(); syncHeader(); };
+}
+
+// Ползунок двигается только после удержания пальца (~0,3 с) — чтобы не сбить значение, листая страницу.
+// Мышью (веб-версия) — сразу.
+const HOLD_MS = 300, HOLD_SLOP = 10;
+function holdSlider(hit, r) {
+  let timer = 0, sx = 0, sy = 0, drag = false;
+  const setX = x => {
+    const b = r.getBoundingClientRect(), th = 30;
+    const k = Math.max(0, Math.min(1, (x - b.left - th / 2) / (b.width - th)));
+    const v = Math.round(k * +r.max);
+    if (v !== +r.value) { r.value = v; r.oninput(); }
+  };
+  const stop = () => { clearTimeout(timer); timer = 0; drag = false; hit.classList.remove('drag', 'wait'); };
+  hit.addEventListener('touchstart', e => {
+    if (e.touches.length > 1) return stop();
+    const t = e.touches[0]; sx = t.clientX; sy = t.clientY;
+    hit.classList.add('wait');
+    timer = setTimeout(() => {
+      timer = 0; drag = true; hit.classList.remove('wait'); hit.classList.add('drag');
+      try { navigator.vibrate && navigator.vibrate(15); } catch (_) {}
+      setX(sx);
+    }, HOLD_MS);
+  }, { passive: true });
+  hit.addEventListener('touchmove', e => {
+    const t = e.touches[0];
+    if (drag) { e.preventDefault(); setX(t.clientX); return; }
+    if (timer && (Math.abs(t.clientX - sx) > HOLD_SLOP || Math.abs(t.clientY - sy) > HOLD_SLOP)) stop();
+  }, { passive: false });
+  hit.addEventListener('touchend', stop);
+  hit.addEventListener('touchcancel', stop);
+  hit.addEventListener('contextmenu', e => e.preventDefault());
+  hit.addEventListener('mousedown', e => {
+    if (e.button) return;
+    e.preventDefault(); setX(e.clientX); hit.classList.add('drag');
+    const mv = ev => setX(ev.clientX), up = () => { hit.classList.remove('drag'); removeEventListener('mousemove', mv); removeEventListener('mouseup', up); };
+    addEventListener('mousemove', mv); addEventListener('mouseup', up);
+  });
 }
 
 function syncJob(typing) {
