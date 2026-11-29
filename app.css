@@ -409,3 +409,16 @@ input[type=range]::-moz-range-thumb{width:26px;height:26px;border-radius:50%;bac
 .hs-row{padding:4px 0}
 .hs-row span{font-size:14px;font-weight:500}
 .hs-row b{font-size:15px;font-weight:700}
+
+/* сворачиваемые ползунки (витая пара) */
+.mat-body{display:grid;grid-template-rows:1fr;transition:grid-template-rows .28s ease}
+.mat-inner{overflow:hidden;min-height:0}
+.mat.fold .mat-body{grid-template-rows:0fr}
+.mat.fold.open .mat-body{grid-template-rows:1fr}
+.mat.fold .mat-name{flex:1;cursor:pointer}
+.fold-btn{flex:none;width:40px;height:40px;border-radius:10px;border:1.5px solid var(--line);background:var(--chip);color:var(--muted);display:grid;place-items:center;margin-left:4px}
+.fold-btn svg{transition:transform .28s ease}
+.mat.fold.open .fold-btn svg{transform:rotate(180deg)}
+.mat.fold.open .fold-btn{color:var(--accent);border-color:var(--accent)}
+.mat.fold .val input{width:80px}
+@media (prefers-reduced-motion:reduce){.mat-body,.fold-btn svg{transition:none}}

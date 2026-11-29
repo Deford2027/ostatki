@@ -1,5 +1,5 @@
 'use strict';
-const APP_VERSION = '1.17';
+const APP_VERSION = '1.18';
 window.addEventListener('error', e => {
   const t = document.getElementById('toast');
   if (t) { t.textContent = 'Ошибка: ' + (e.message || e); t.hidden = false; }
@@ -34,8 +34,8 @@ const MATS = [
   // slide: ползунок (0 = не тратил, дальше от min до max с шагом 1); even: только чётные
   { id: 'opt',    name: 'Оптический кабель',   short: 'Оптика',       unit: 'м',  slide: { min: 20, max: 300 } },
   { id: 'adv',    name: 'Адваки',              short: 'Адваки',       unit: 'шт', even: true },
-  { id: 'utpOut', name: 'Уличная витая пара',  short: 'Уличная UTP',  unit: 'м',  slide: { min: 5, max: 120 } },
-  { id: 'utpIn',  name: 'Домашняя витая пара', short: 'Домашняя UTP', unit: 'м',  slide: { min: 5, max: 50 } },
+  { id: 'utpOut', name: 'Уличная витая пара',  short: 'Уличная UTP',  unit: 'м',  slide: { min: 5, max: 120 }, fold: true },
+  { id: 'utpIn',  name: 'Домашняя витая пара', short: 'Домашняя UTP', unit: 'м',  slide: { min: 5, max: 50 }, fold: true },
 ];
 
 const DEFAULT_SETTINGS = {
@@ -360,11 +360,13 @@ function renderWorksList() {
 function buildJobForm() {
   renderWorksList();
   $('matInputs').innerHTML = MATS.map(m => m.slide ? `
-    <div class="mat">
+    <div class="mat${m.fold ? ' fold' : ''}" id="mat_${m.id}">
       <div class="mat-row">
-        <div class="mat-name">${esc(m.name)}</div>
+        <div class="mat-name"${m.fold ? ` data-fold="${m.id}"` : ''}>${esc(m.name)}</div>
         <label class="val"><input id="m_${m.id}" inputmode="numeric" placeholder="0"><span>${m.unit}</span></label>
+        ${m.fold ? `<button type="button" class="fold-btn" data-fold="${m.id}" aria-label="Показать ползунок"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg></button>` : ''}
       </div>
+      <div class="mat-body"><div class="mat-inner">
       <div class="slide-row">
         <button type="button" class="fine" data-fine="${m.id}" data-d="-1">−</button>
         <input type="range" id="r_${m.id}" min="0" max="${slideN(m)}" step="1" value="0">
@@ -372,6 +374,7 @@ function buildJobForm() {
       </div>
       <div class="slide-lbl"><span>${m.slide.min} ${m.unit}</span><span>${m.slide.max} ${m.unit}</span></div>
       <div class="mat-left" id="left_${m.id}"></div>
+      </div></div>
     </div>` : `
     <div class="mat">
       <div class="mat-row">
@@ -421,6 +424,8 @@ function buildJobForm() {
     }
   }
   $('matInputs').addEventListener('click', e => {
+    const f = e.target.closest('[data-fold]');
+    if (f) { $('mat_' + f.dataset.fold).classList.toggle('open'); return; }
     const b = e.target.closest('[data-fine]'); if (!b) return;
     const m = MATS.find(x => x.id === b.dataset.fine), d = +b.dataset.d;
     let v = num(form.mat[m.id]) + d;
