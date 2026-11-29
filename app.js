@@ -1,5 +1,5 @@
 'use strict';
-const APP_VERSION = '1.24';
+const APP_VERSION = '1.25';
 window.addEventListener('error', e => {
   const t = document.getElementById('toast');
   if (t) { t.textContent = 'Ошибка: ' + (e.message || e); t.hidden = false; }
@@ -1291,7 +1291,15 @@ function settingsSheet() {
       });
       S.settings.custom = custom;
       S.settings.stats = [...b.querySelectorAll('[data-stat]')].filter(i => i.checked).map(i => i.dataset.stat);
+      const oldDefW = S.settings.defWorks.slice();
       S.settings.defWorks = [...b.querySelectorAll('[data-def]')].filter(i => i.checked).map(i => i.dataset.def);
+      // в открытой новой заявке галочки «по умолч.» меняются сразу (при правке старой заявки – нет)
+      if (!editId) {
+        for (const id of S.settings.defWorks) if (!oldDefW.includes(id) && !form.works[id]) {
+          form.works[id] = true; const w = custom.find(c => c.id === id) || W().find(x => x.id === id); if (w && w.qty) form.qty[id] = 1;
+        }
+        for (const id of oldDefW) if (!S.settings.defWorks.includes(id)) { delete form.works[id]; delete form.qty[id]; }
+      }
       b.querySelectorAll('[data-tpl]').forEach(i => (S.settings.tpl[i.dataset.tpl] = i.value.trim() || DEFAULT_SETTINGS.tpl[i.dataset.tpl] || ''));
       b.querySelectorAll('[data-price]').forEach(i => (S.settings.price[i.dataset.price] = num(i.value)));
       b.querySelectorAll('[data-low]').forEach(i => (S.settings.low[i.dataset.low] = num(i.value)));
