@@ -1,5 +1,5 @@
 'use strict';
-const APP_VERSION = '1.23';
+const APP_VERSION = '1.24';
 window.addEventListener('error', e => {
   const t = document.getElementById('toast');
   if (t) { t.textContent = 'Ошибка: ' + (e.message || e); t.hidden = false; }
@@ -48,6 +48,7 @@ const DEFAULT_SETTINGS = {
   defWorks: ['inet', 'sim'],
   stats: ['inet'],
   low: { opt: 200, adv: 10, utpOut: 50, utpIn: 50 },
+  defMat: { opt: 0, adv: 0, utpOut: 0, utpIn: 0 },   // сколько материала стоит сразу в новой заявке
   districts: ['Тогучин', 'Черепаново', 'Березиково', 'Маслянино', 'Коурак'],
 };
 // тексты прошлых версий — обновляем на новые, если пользователь их не менял
@@ -65,7 +66,12 @@ let form = emptyForm();
 function emptyForm() {
   const works = {}, qty = {};
   if (typeof S !== 'undefined' && S) for (const w of W()) if (S.settings.defWorks.includes(w.id)) { works[w.id] = true; if (w.qty) qty[w.id] = 1; }
-  return { date: '', who: 'both', acc: '', works, qty, dopText: '', mat: { opt: '', adv: '', utpOut: '', utpIn: '' } };
+  return { date: '', who: 'both', acc: '', works, qty, dopText: '', mat: defMatForm() };
+}
+function defMatForm() {
+  const d = (typeof S !== 'undefined' && S && S.settings.defMat) || {}, mat = {};
+  for (const id of ['opt', 'adv', 'utpOut', 'utpIn']) { const v = +d[id] || 0; mat[id] = v > 0 ? String(v) : ''; }  // без num/fmt – они объявлены ниже
+  return mat;
 }
 const clone = o => JSON.parse(JSON.stringify(o));
 function load() {
@@ -97,6 +103,7 @@ function load() {
   st.tpl = Object.assign({}, DEFAULT_SETTINGS.tpl, st.tpl);
   st.price = Object.assign({}, DEFAULT_SETTINGS.price, st.price);
   st.low = Object.assign({}, DEFAULT_SETTINGS.low, st.low);
+  st.defMat = Object.assign({}, DEFAULT_SETTINGS.defMat, st.defMat);
   if (!Array.isArray(st.defWorks)) st.defWorks = DEFAULT_SETTINGS.defWorks.slice();
   if (!Array.isArray(st.custom)) st.custom = [];
   if (!Array.isArray(st.stats)) st.stats = DEFAULT_SETTINGS.stats.slice();
@@ -441,9 +448,9 @@ function buildJobForm() {
     if (id === 'cam') {
       if (!was && form.works.cam) $('mat_utpOut').classList.add('open');  // камера → сразу уличная
       // стандарт уличной: 1 камера – 20 м, 2 – 45 м; ручное число не трогаем
-      const CAM_UTP = { 0: 0, 1: 20, 2: 45 }, cur = num(form.mat.utpOut);
+      const CAM_UTP = { 0: num(S.settings.defMat.utpOut), 1: 20, 2: 45 }, cur = num(form.mat.utpOut);
       const n = form.works.cam ? qtyOf(form, 'cam') : 0;
-      if (Object.values(CAM_UTP).includes(cur) && n in CAM_UTP) form.mat.utpOut = CAM_UTP[n] ? String(CAM_UTP[n]) : '';
+      if ((!cur || Object.values(CAM_UTP).includes(cur)) && n in CAM_UTP) form.mat.utpOut = CAM_UTP[n] ? fmt(CAM_UTP[n]) : '';
     }
     syncJob();
   };
@@ -1251,6 +1258,10 @@ function settingsSheet() {
     ${rows.map(([id, name]) => `<div class="tpl"><span>${esc(name)}</span><input data-tpl="${id}" value="${esc(t[id])}"></div>`).join('')}
     <button class="link center" id="sReset">Вернуть текст по умолчанию</button>
 
+    <div class="group-title">Материал в новой заявке</div>
+    <p class="hint">Сколько стоит сразу, когда начинаете новую заявку. 0 — пусто. Камера всё равно ставит уличную 20/45 м.</p>
+    ${MATS.map(m => `<div class="tpl"><span>${esc(m.name)}, ${m.unit}</span><input data-defmat="${m.id}" inputmode="numeric" placeholder="0" value="${num(S.settings.defMat[m.id]) ? fmt(num(S.settings.defMat[m.id])) : ''}"></div>`).join('')}
+
     <div class="group-title">Предупреждать, когда остаток меньше</div>
     ${MATS.map(m => `<div class="tpl"><span>${esc(m.name)}, ${m.unit}</span><input data-low="${m.id}" inputmode="decimal" value="${fmt(S.settings.low[m.id])}"></div>`).join('')}
     <button class="btn primary full big" id="sSave">Сохранить настройки</button>
@@ -1284,10 +1295,18 @@ function settingsSheet() {
       b.querySelectorAll('[data-tpl]').forEach(i => (S.settings.tpl[i.dataset.tpl] = i.value.trim() || DEFAULT_SETTINGS.tpl[i.dataset.tpl] || ''));
       b.querySelectorAll('[data-price]').forEach(i => (S.settings.price[i.dataset.price] = num(i.value)));
       b.querySelectorAll('[data-low]').forEach(i => (S.settings.low[i.dataset.low] = num(i.value)));
+      const oldDef = defMatForm();
+      b.querySelectorAll('[data-defmat]').forEach(i => {
+        const m = MATS.find(x => x.id === i.dataset.defmat); let v = Math.max(0, num(i.value));
+        if (m.even && v % 2) v = Math.ceil(v / 2) * 2;
+        S.settings.defMat[m.id] = v;
+      });
+      // в начатой, но ещё не тронутой заявке сразу ставим новые значения
+      if (!editId) for (const id in oldDef) if ((form.mat[id] || '') === oldDef[id]) form.mat[id] = defMatForm()[id];
       const ds = []; b.querySelectorAll('[data-dist]').forEach(i => { const v = i.value.trim(); if (v && !ds.includes(v)) ds.push(v); });
       S.settings.districts = ds;
       b.querySelectorAll('[data-worker]').forEach(i => (S.settings.workers[+i.dataset.worker] = i.value.trim() || ['Тима', 'Женя'][+i.dataset.worker]));
-      save(); closeSheet(); renderWorksList(); syncHeader(); renderAll(); toast('Настройки сохранены');
+      save(); closeSheet(); renderWorksList(); syncJob(); syncHeader(); renderAll(); toast('Настройки сохранены');
     };
     $('sReset').onclick = () => b.querySelectorAll('[data-tpl]').forEach(i => { if (DEFAULT_SETTINGS.tpl[i.dataset.tpl]) i.value = DEFAULT_SETTINGS.tpl[i.dataset.tpl]; });
     $('sExport').onclick = () => {
