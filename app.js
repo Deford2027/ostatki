@@ -1,5 +1,5 @@
 'use strict';
-const APP_VERSION = '1.20';
+const APP_VERSION = '1.21';
 window.addEventListener('error', e => {
   const t = document.getElementById('toast');
   if (t) { t.textContent = 'Ошибка: ' + (e.message || e); t.hidden = false; }
@@ -416,6 +416,11 @@ function buildJobForm() {
       inp.dispatchEvent(new Event('input'));
     });
   });
+  // вставка с клавиатуры в поле тоже заменяет старый номер, а не дописывает к нему
+  $('acc').onpaste = e => {
+    const n = accFrom((e.clipboardData || window.clipboardData).getData('text'));
+    if (n) { e.preventDefault(); setAcc(n); }
+  };
   $('acc').oninput = () => { form.acc = $('acc').value.replace(/[^\d\s-]/g, ''); if ($('acc').value !== form.acc) $('acc').value = form.acc; syncJob(true); };
   $('dopText').oninput = () => { form.dopText = $('dopText').value; syncJob(true); };
   for (const m of MATS) {
@@ -545,11 +550,20 @@ async function pasteAcc() {
     if (window.AndroidBridge && AndroidBridge.paste) txt = AndroidBridge.paste() || '';
     else txt = await navigator.clipboard.readText();
   } catch (e) {}
-  // берём самое длинное число (6+ цифр) — можно копировать целую строку с номером
-  const nums = (txt.match(/\d[\d \-]{4,}\d/g) || []).map(x => x.replace(/\D/g, '')).filter(x => x.length >= 6).sort((a, b) => b.length - a.length);
-  if (!nums.length) return toast(txt ? 'В буфере нет номера лицевого' : 'Буфер обмена пуст');
-  form.acc = nums[0]; $('acc').value = form.acc; syncJob(true);
-  toast('Вставлено: ' + form.acc);
+  const n = accFrom(txt);
+  if (!n) return toast(txt ? 'В буфере нет номера лицевого' : 'Буфер обмена пуст');
+  setAcc(n);
+}
+// берём самое длинное число (6+ цифр) — можно копировать целую строку с номером
+function accFrom(txt) {
+  const nums = (String(txt || '').match(/\d[\d \-]{4,}\d/g) || []).map(x => x.replace(/\D/g, '')).filter(x => x.length >= 6).sort((a, b) => b.length - a.length);
+  return nums[0] || '';
+}
+// вставленный лицевой целиком заменяет старый
+function setAcc(n) {
+  const old = form.acc.replace(/\D/g, '');
+  form.acc = n; $('acc').value = n; syncJob(true);
+  toast(old && old !== n ? 'Заменено: ' + n : 'Вставлено: ' + n);
 }
 function saveJob() {
   const acc = form.acc.trim();
