@@ -430,3 +430,22 @@ input[type=range]::-moz-range-thumb{width:26px;height:26px;border-radius:50%;bac
 .slide-hit.wait{background:color-mix(in srgb,var(--accent) 8%,transparent)}
 .slide-hit.drag{background:color-mix(in srgb,var(--accent) 14%,transparent)}
 .slide-hit.drag input[type=range]::-webkit-slider-thumb{transform:scale(1.25);box-shadow:0 0 0 8px color-mix(in srgb,var(--accent) 25%,transparent)}
+
+/* ГСМ: недолив / перелив */
+.fu-row{display:grid;grid-template-columns:1fr auto;gap:6px;padding-bottom:8px;margin-bottom:8px;border-bottom:1px dashed var(--line)}
+.fu-row .fu-date{grid-column:1/3;padding:10px;min-width:0}
+.fu-kind{display:flex;border:1.5px solid var(--line);border-radius:12px;overflow:hidden}
+.fu-kind button{flex:1;padding:10px 12px;border:0;background:var(--chip);color:var(--muted);font-weight:650;font-size:15px}
+.fu-kind button[data-k=under].on{background:#e5484d;color:#fff}
+.fu-kind button[data-k=over].on{background:#2f9e6a;color:#fff}
+.fu-line{display:flex;gap:6px}
+.fu-l{display:flex;align-items:center;gap:4px}
+.fu-l input{width:72px;text-align:right}
+.fu-l span{color:var(--muted)}
+.fu-row .dx{width:44px}
+.fu-total.under{color:#e5484d}
+.fu-total.over{color:#2f9e6a}
+.fu-tag{font-style:normal;font-weight:600}
+.fu-tag.under{color:#e5484d}
+.fu-tag.over{color:#2f9e6a}
+.fuel{margin-top:10px}

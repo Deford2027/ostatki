@@ -1,5 +1,5 @@
 'use strict';
-const APP_VERSION = '1.25';
+const APP_VERSION = '1.26';
 window.addEventListener('error', e => {
   const t = document.getElementById('toast');
   if (t) { t.textContent = 'Ошибка: ' + (e.message || e); t.hidden = false; }
@@ -82,6 +82,7 @@ function load() {
   s.jobs = Array.isArray(s.jobs) ? s.jobs : [];
   s.receipts = Array.isArray(s.receipts) ? s.receipts : [];
   s.dayDistrict = s.dayDistrict || {};
+  s.fuel = s.fuel || {};     // { 'ГГГГ-ММ': [{ id, date, kind: 'under'|'over', l }] } — недолив/перелив с топливной
   s.checks = s.checks || {}; // { 'ГГГГ-ММ': [{ id, what, sum }] } — чеки месяца
   for (const k of Object.keys(s.checks)) if (k.length === 10) { // 1.9 хранила по дням
     const mk = k.slice(0, 7); s.checks[mk] = (s.checks[mk] || []).concat(s.checks[k].map(c => Object.assign({ date: k }, c))); delete s.checks[k];
@@ -839,6 +840,77 @@ function bindChecks(key, rerender) {
     upd();
   };
 }
+/* ГСМ месяца (вкладка «Заработок»): недолив / перелив по топливной карте, в литрах */
+let fuelOpen = false;
+const fuelList = key => S.fuel[key] || [];
+const fuelNet = key => fuelList(key).reduce((a, f) => a + (f.kind === 'over' ? 1 : -1) * num(f.l), 0);
+const litres = n => fmt(Math.abs(n)) + ' л';
+function fuelNetText(key) {
+  const n = fuelNet(key);
+  return n > 0 ? 'перелив ' + litres(n) : n < 0 ? 'недолив ' + litres(n) : '0 л';
+}
+function fuelRow(f, mk) {
+  const [Y, M] = mk.split('-').map(Number), last = `${mk}-${pad(new Date(Y, M, 0).getDate())}`;
+  return `<div class="fu-row" data-fid="${f.id}">
+    <input type="date" class="fu-date" value="${esc(f.date || '')}" min="${mk}-01" max="${last}">
+    <div class="fu-kind"><button type="button" data-k="under" class="${f.kind === 'under' ? 'on' : ''}">Недолив</button><button type="button" data-k="over" class="${f.kind === 'over' ? 'on' : ''}">Перелив</button></div>
+    <div class="fu-line"><label class="fu-l"><input class="fu-l-in" inputmode="decimal" value="${num(f.l) ? fmt(num(f.l)) : ''}" placeholder="0"><span>л</span></label>
+    <button type="button" class="dx fu-del" aria-label="Удалить">✕</button></div></div>`;
+}
+function fuelBlock(key) {
+  const list = fuelList(key), n = fuelNet(key);
+  return `<div class="checks fuel${fuelOpen ? ' open' : ''}" id="fuel">
+    <div class="ch-head"><b>ГСМ</b><span class="ch-cnt" id="fuCnt">${list.length ? list.length + ' ' + plural(list.length, 'запись', 'записи', 'записей') : 'нет'}</span>
+      <span class="ch-total fu-total ${n > 0 ? 'over' : n < 0 ? 'under' : ''}" id="fuTotal">${fuelNetText(key)}</span>
+      <button type="button" class="ch-gear" id="fuGear" aria-label="Изменить ГСМ"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg></button>
+    </div>
+    ${!fuelOpen && list.length ? `<div class="ch-view">${sortChecks(list).map(f => `<span>${f.date ? `<b>${keyShort(f.date)}</b> ` : ''}<i class="fu-tag ${f.kind}">${f.kind === 'over' ? 'перелив' : 'недолив'}</i> ${litres(num(f.l))}</span>`).join('')}</div>` : ''}
+    <div class="ch-body"${fuelOpen ? '' : ' hidden'}>
+      <div id="fuRows">${sortChecks(list).map(f => fuelRow(f, key)).join('')}</div>
+      <div class="ch-quick"><button type="button" data-qf="under">+ Недолив</button><button type="button" data-qf="over">+ Перелив</button></div>
+      <p class="hint">Недолив и перелив по топливной карте за месяц. Итог = перелив − недолив.</p>
+    </div></div>`;
+}
+function bindFuel(key, rerender) {
+  const box = $('fuel'); if (!box) return;
+  const list = () => (S.fuel[key] = S.fuel[key] || []);
+  const upd = () => {
+    if (S.fuel[key] && !S.fuel[key].length) delete S.fuel[key];
+    save();
+    const n = fuelNet(key), t = $('fuTotal'); t.textContent = fuelNetText(key);
+    t.classList.toggle('over', n > 0); t.classList.toggle('under', n < 0);
+    const c = fuelList(key).length; $('fuCnt').textContent = c ? c + ' ' + plural(c, 'запись', 'записи', 'записей') : 'нет';
+  };
+  box.onclick = e => {
+    if (e.target.closest('#fuGear')) {
+      if (fuelOpen && S.fuel[key]) { S.fuel[key] = S.fuel[key].filter(f => num(f.l)); upd(); }
+      fuelOpen = !fuelOpen; rerender(); return;
+    }
+    const q = e.target.closest('[data-qf]');
+    if (q) {
+      const f = { id: uid(), date: checkDefaultDate(key), kind: q.dataset.qf, l: 0 };
+      list().push(f); upd();
+      $('fuRows').insertAdjacentHTML('beforeend', fuelRow(f, key));
+      $('fuRows').lastElementChild.querySelector('.fu-l-in').focus();
+      return;
+    }
+    const k = e.target.closest('[data-k]');
+    if (k) {
+      const row = k.closest('.fu-row'), f = list().find(x => x.id === row.dataset.fid); if (!f) return;
+      f.kind = k.dataset.k; row.querySelectorAll('[data-k]').forEach(b => b.classList.toggle('on', b === k)); upd(); return;
+    }
+    const del = e.target.closest('.fu-del');
+    if (del) { const row = del.closest('.fu-row'); S.fuel[key] = list().filter(f => f.id !== row.dataset.fid); row.remove(); upd(); }
+  };
+  box.onchange = e => box.oninput(e);
+  box.oninput = e => {
+    const row = e.target.closest('.fu-row'); if (!row) return;
+    const f = list().find(x => x.id === row.dataset.fid); if (!f) return;
+    if (e.target.classList.contains('fu-date')) f.date = e.target.value;
+    else if (e.target.classList.contains('fu-l-in')) f.l = Math.abs(num(e.target.value));
+    upd();
+  };
+}
 function jobItem(j, showDate) {
   return `<div class="item">
     <div class="head"><span class="acc">${isKalym(j) ? `<span class="kalym-tag">Калым · ${money(jobPrice(j))}</span>` : esc(j.acc)}</span><span class="who who-${j.who || 'both'}">${esc(whoName(j.who || 'both'))}</span><span class="time">${showDate ? dateShort(j.ts) + ' ' : ''}${timeStr(j.ts)}</span></div>
@@ -1097,6 +1169,7 @@ function renderEarn() {
     ${whoSplit(mjobs)}
     ${checksBlock(earnMonth)}
     ${catCard(total, earnMonth)}
+    ${fuelBlock(earnMonth)}
     ${noPrices ? `<div class="note">Цены услуг не заданы. Укажите их в ⚙ Настройки → «Цены услуг».</div>` : ''}
     <button class="btn primary full" id="btnXlsx" ${mjobs.length ? '' : 'disabled'}>Выгрузить в Excel за ${MONTHS_N[+earnMonth.slice(5) - 1]}</button>`;
   if (!days.length) html += `<div class="empty-note">В этом месяце заявок нет</div>`;
@@ -1112,6 +1185,7 @@ function renderEarn() {
   if (days.length) html += `<p class="hint center-hint">Нажмите на заявку, чтобы поменять её стоимость вручную</p>`;
   $('earnBox').innerHTML = html;
   bindChecks(earnMonth, renderEarn);
+  bindFuel(earnMonth, renderEarn);
 }
 
 function priceSheet(id) {
